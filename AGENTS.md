@@ -15,6 +15,7 @@ Rules for anyone (human or agent) changing this codebase. Keep them; they encode
 - **Talk to technical people.** No explanatory copy for things engineers already know. A label and a control.
 - **Official Mascot**: The mascot is ALWAYS the warm amber-brown CodeOtter wearing brass/leather aviator goggles on its forehead, cream chest/muzzle, round ears, smiling closed eyes, and whiskers (saved in `marketing-team/official-codeotter-mascot.png`). NEVER replace it with a generic cartoon animal or different creature. All peeking, avatar, hero, and brand representations must use or faithfully crop/render this exact character.
 - **GitHub Projects, Issues, and Labels**: Standardized labels (`status:triage`, `status:in-progress`, `status:review`, `status:done`, `type:*`, `priority:*`, `area:*`) categorize all issues. New issues automatically receive `status:triage` via GitHub Actions (`.github/workflows/project-automation.yml`) and are tracked on the CodeOtter Roadmap & Backlog project board. Issue templates (`bug.yml`, `feature.yml`) enforce structured reporting.
+- **Production-Grade Standards**: Maintain green CI matrices, clear governance/security disclosures (`SECURITY.md`), and strict semantic versioning to meet top-player production maturity.
 
 ## UI rules
 
