@@ -15,8 +15,8 @@ jobs:
         with: { version: 10 }
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: pnpm, cache-dependency-path: "**/pnpm-lock.yaml" }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm -C web install --frozen-lockfile
+      - run: CI=true pnpm install --frozen-lockfile
+      - run: CI=true pnpm -C web install --frozen-lockfile
       - name: Backend, TUI and tests (strict TypeScript)
         run: pnpm typecheck
       - name: Web build (strict TypeScript)
@@ -26,7 +26,7 @@ jobs:
       - name: Web tests (Vitest)
         run: pnpm -C web test -- --reporter=default --reporter=junit --outputFile=test-results/web.xml
       - name: Browser smoke (Playwright)
-        run: pnpm -C web exec playwright install --with-deps chromium && pnpm -C web test:e2e
+        run: CI=true pnpm -C web exec playwright install --with-deps chromium && CI=true pnpm -C web test:e2e
       - uses: mikepenz/action-junit-report@v6
         if: always()
         with:
