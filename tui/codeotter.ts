@@ -31,7 +31,6 @@ export type LocalReview = {
   walkthrough: { file: string; change: string }[];
 };
 type ErrorLike = { message?: string; cause?: { code?: unknown }; stderr?: unknown };
-type JsonRpcRequest = { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown } | null };
 
 // An explicit installation must not inherit another checkout's .env credentials.
 const envFiles = process.env.CODEOTTER_HOME
@@ -96,16 +95,6 @@ const S1_SCORES = {
   blast_radius: ["Isolated change with no downstream effect", "Small local impact", "Moderate impact on nearby modules", "Wide impact across several areas", "System-wide or critical-path impact"],
 };
 
-const S1_GATES = [
-  { id: "title", label: "Title check", q: "The pull request title accurately describes the change.", risk: false },
-  { id: "description", label: "Description check", q: "The pull request description explains what changed and why.", risk: false },
-  { id: "security", label: "Security", q: "The change introduces a security risk (injection, auth bypass, secrets, unsafe deserialisation, SSRF, XSS).", risk: true },
-  { id: "complexity", label: "Complexity", q: "The change is more complex than the problem requires.", risk: true },
-  { id: "tests", label: "Tests", q: "The change is adequately covered by tests for its risk.", risk: false },
-  { id: "docs", label: "Documentation", q: "Documentation is updated wherever behaviour visible to users or developers changed.", risk: false },
-  { id: "scope", label: "Scope", q: "The pull request does one focused thing.", risk: false },
-  { id: "guidelines", label: "Repository guidelines", q: "The change violates the repository's review guidelines.", risk: true, needsGuide: true },
-];
 
 const HOTSPOTS: [string, RegExp][] = [
   ["auth", /auth|login|session|jwt|oauth|permission|credential|password/i],
@@ -512,114 +501,133 @@ function formatMarkdownComment(result: LocalReview, _prUrl = "") {
 }
 
 // --- MCP (Model Context Protocol) Server Mode ---
-function startMcpServer() {
+function normalizeMcpEndpoint(rawUrl: string, org: string | null): string {
+  let u: URL;
+  try {
+    u = new URL(rawUrl.trim());
+  } catch {
+    throw new Error(`Invalid CodeOtter server URL: ${rawUrl}`);
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") {
+    throw new Error("CodeOtter server URL must use http:// or https://");
+  }
+  const basePath = u.pathname.replace(/\/+$/, "");
+  u.pathname = basePath.endsWith("/mcp") ? basePath : `${basePath}/mcp`;
+  if (org) u.searchParams.set("org", org);
+  return u.toString();
+}
+
+function startMcpServer(options: { url?: string | null; org?: string | null } = {}) {
   // The client closed the pipe (EPIPE): nothing left to answer, leave quietly.
   process.stdout.on("error", () => process.exit(0));
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: false });
+
+  const remoteUrl = (options.url || process.env.CODEOTTER_URL || "").trim();
+  const remoteEndpoint = remoteUrl ? normalizeMcpEndpoint(remoteUrl, options.org || process.env.CODEOTTER_ORG || null) : "";
+  const remoteToken = (process.env.CODEOTTER_TOKEN || "").trim();
 
   function send(response: unknown) {
     process.stdout.write(JSON.stringify(response) + "\n");
   }
 
-  rl.on("line", async (line) => {
-    let id: unknown;
-    try {
-      if (!line.trim()) return;
-      let req: JsonRpcRequest | null;
-      try {
-        req = JSON.parse(line);
-      } catch {
-        return send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
-      }
-      if (!req || typeof req !== "object" || Array.isArray(req)) {
-        return send({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request: expected a JSON-RPC request object" } });
-      }
-      id = req.id;
-      await handle(req);
-    } catch (err) {
-      send({ jsonrpc: "2.0", id: id === undefined ? null : id, error: { code: -32603, message: (err as ErrorLike | null)?.message || String(err) } });
-    }
-  });
+  let localHandlerPromise: Promise<typeof import("../core/mcp.ts")> | null = null;
+  const loadMcp = () => (localHandlerPromise ||= import("../core/mcp.ts"));
 
-  async function handle(req: JsonRpcRequest) {
-    const { id, method, params } = req;
+  const localOps = {
+    reviewDiff: ({ diff, title, body, guide }: { diff: string; title?: string; body?: string; guide?: string | null }) =>
+      runReview(diff, { title, body, guide: guide ?? getLocalGuidelines() }),
+    reviewLocal: async ({ staged, base, files, title, body }: { staged?: boolean; base?: string; files?: string[]; title?: string; body?: string }) => {
+      if (!isGitRepo()) throw new Error("Not a git repository.");
+      const diff = getGitDiff({ staged, base }, files);
+      if (!diff.trim()) throw new Error("No changes detected in local git diff.");
+      const scopeLabel = staged ? "staged" : base ? `vs ${base}` : "working tree";
+      return runReview(diff, { title: title || `Workspace Changes (${scopeLabel})`, body: body || "" });
+    },
+    blastRadius: async ({ staged, base, files }: { staged?: boolean; base?: string; files?: string[] }) => {
+      if (!isGitRepo()) throw new Error("Not a git repository.");
+      const diff = getGitDiff({ staged, base }, files);
+      if (!diff.trim()) return { empty: true, files: [], blast: computeBlastRadius([]), outsideImpact: { outsideCallers: 0, uniqueFiles: 0, callers: [] }, symbols: [] };
+      const parsed = parseDiff(diff);
+      const symbols = extractSymbolsFromDiff(diff);
+      const outsideImpact = findOutsideImpact(symbols, parsed);
+      const blast = computeBlastRadius(parsed, outsideImpact.outsideCallers, outsideImpact.uniqueFiles);
+      return { empty: false, files: parsed, symbols, blast, outsideImpact, guide: getLocalGuidelines() ? "detected" : null };
+    },
+    checkGates: async ({ staged, base, files, minScore = 60 }: { staged?: boolean; base?: string; files?: string[]; minScore?: number }) => {
+      if (!isGitRepo()) throw new Error("Not a git repository.");
+      const diff = getGitDiff({ staged, base }, files);
+      if (!diff.trim()) return { passed: true, empty: true, minScore, failedGates: [], scores: null, summary: "No changes detected." };
+      const scopeLabel = staged ? "staged" : base ? `vs ${base}` : "working tree";
+      const result = await runReview(diff, { title: `Pre-Merge Gate Check (${scopeLabel})` });
+      const failedGates = result.gates.filter((g) => !g.pass);
+      const quality = Number(result.scores.quality) || 0;
+      const lowScore = quality < minScore;
+      return {
+        passed: failedGates.length === 0 && !lowScore,
+        minScore,
+        quality,
+        lowScore,
+        failedGates,
+        scores: result.scores,
+        blast: result.blast,
+        findingsCount: result.findings.length,
+        findings: result.findings,
+        summary: result.summary,
+      };
+    },
+    reviewPr: async ({ pr, repo }: { pr: string; repo?: string }) => {
+      const repoArgs = repo ? ["-R", repo] : [];
+      const prJson = execFileSync("gh", ["pr", "view", ...repoArgs, "--json", "number,title,body,files,headRefName,baseRefName,url", "--", pr], { encoding: "utf8" });
+      const prData: { number: number; title: string; body: string; url: string } = JSON.parse(prJson);
+      const diff = execFileSync("gh", ["pr", "diff", ...repoArgs, "--", pr], { encoding: "utf8", maxBuffer: 10 * 1024 * 1024 });
+      return runReview(diff, { title: `PR #${prData.number}: ${prData.title}`, body: prData.body });
+    },
+  };
 
-    if (method === "initialize") {
-      return send({
-        jsonrpc: "2.0",
-        id,
-        result: {
-          protocolVersion: "2024-11-05",
-          capabilities: { tools: {} },
-          serverInfo: { name: "codeotter-mcp", version: VERSION },
-        },
-      });
+  async function forwardRemote(raw: unknown) {
+    const headers: Record<string, string> = { "content-type": "application/json", accept: "application/json" };
+    if (remoteToken) headers.authorization = `Bearer ${remoteToken}`;
+    const res = await fetch(remoteEndpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(raw),
+      redirect: "error",
+      signal: AbortSignal.timeout(180000),
+    });
+    if (res.status === 202) return null;
+    const textBody = await res.text();
+    if (!res.ok) {
+      const id = raw && typeof raw === "object" && !Array.isArray(raw) && "id" in raw ? (raw as { id?: unknown }).id ?? null : null;
+      return { jsonrpc: "2.0", id, error: { code: -32603, message: `Remote MCP server error (${res.status}): ${textBody.slice(0, 300)}` } };
     }
-
-    if (method === "tools/list") {
-      return send({
-        jsonrpc: "2.0",
-        id,
-        result: {
-          tools: [
-            {
-              name: "codeotter_review_diff",
-              description: "Review a git diff or pull request with CodeOtter's engines: System One scores and gates when configured, language-model findings with a self-check.",
-              inputSchema: {
-                type: "object",
-                properties: {
-                  diff: { type: "string", description: "Git diff content" },
-                  title: { type: "string", description: "PR or change title" },
-                  body: { type: "string", description: "PR or change description" },
-                },
-                required: ["diff"],
-              },
-            },
-            {
-              name: "codeotter_get_gates",
-              description: "List the standard CodeOtter pre-merge gates and scoring rubrics.",
-              inputSchema: { type: "object", properties: {} },
-            },
-          ],
-        },
-      });
-    }
-
-    if (method === "tools/call") {
-      const { name, arguments: args }: { name?: unknown; arguments?: unknown } = (params && typeof params === "object") ? params : {};
-      if (name === "codeotter_review_diff") {
-        if (!args || typeof args !== "object" || Array.isArray(args)) {
-          return send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params: 'arguments' must be an object" } });
-        }
-        const input: { diff?: unknown; title?: unknown; body?: unknown } = args;
-        if (typeof input.diff !== "string") {
-          return send({ jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params: 'arguments.diff' must be a string" } });
-        }
-        try {
-          const res = await runReview(input.diff, { title: input.title as string | undefined, body: input.body as string | undefined });
-          return send({
-            jsonrpc: "2.0",
-            id,
-            result: { content: [{ type: "text", text: JSON.stringify(res, null, 2) }] },
-          });
-        } catch (err) {
-          return send({ jsonrpc: "2.0", id, error: { code: -32603, message: (err as Error).message } });
-        }
-      }
-      if (name === "codeotter_get_gates") {
-        return send({
-          jsonrpc: "2.0",
-          id,
-          result: { content: [{ type: "text", text: JSON.stringify({ gates: S1_GATES, rubrics: S1_SCORES }, null, 2) }] },
-        });
-      }
-    }
-
-    // Default Ping or unsupported notification
-    if (id !== undefined) {
-      send({ jsonrpc: "2.0", id, error: { code: -32601, message: "Method not found" } });
-    }
+    return textBody ? JSON.parse(textBody) : null;
   }
+
+  // Serialise incoming stdin lines so responses stay deterministic and never interleave stdout writes.
+  let queue: Promise<void> = Promise.resolve();
+  rl.on("line", (line) => {
+    queue = queue.then(async () => {
+      let id: unknown;
+      try {
+        if (!line.trim()) return;
+        let req: unknown;
+        try {
+          req = JSON.parse(line);
+        } catch {
+          return send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
+        }
+        if (req && typeof req === "object" && !Array.isArray(req) && "id" in req) {
+          id = (req as { id?: unknown }).id;
+        }
+        const reply = remoteEndpoint
+          ? await forwardRemote(req)
+          : await (await loadMcp()).handleMcpMessage(req, { mode: "local", ops: localOps });
+        if (reply !== null) send(reply);
+      } catch (err) {
+        send({ jsonrpc: "2.0", id: id === undefined ? null : id, error: { code: -32603, message: (err as ErrorLike | null)?.message || String(err) } });
+      }
+    });
+  });
 }
 
 // --- CLI Entry Point & Flag Parser ---
@@ -636,7 +644,7 @@ ${c.bold}COMMANDS:${c.reset}
   review              Review local git diff (default outside a terminal)
   pr <url-or-number>  Review and score a pull request (GitHub, GitLab, Bitbucket, Azure DevOps, Forgejo, Gitea)
   ci                  Run automated CI gate checks with merge blocker exit codes
-  mcp                 Start Model Context Protocol (MCP) server over stdio
+  mcp                 Start Model Context Protocol (MCP) server over stdio (use --url to proxy a remote server)
   help                Show this help message
 
 ${c.bold}OPTIONS:${c.reset}
@@ -703,6 +711,8 @@ async function main() {
     provider: flagValue("--provider"),
     key: flagValue("--key"),
     baseUrl: flagValue("--base-url"),
+    url: flagValue("--url"),
+    org: flagValue("--org"),
     failOnGate: argv.includes("--fail-on-gate"),
     minScore,
     postComment: argv.includes("--post-comment"),
@@ -723,7 +733,7 @@ async function main() {
   }
 
   if (command === "mcp") {
-    startMcpServer();
+    startMcpServer({ url: flags.url, org: flags.org });
     return;
   }
 

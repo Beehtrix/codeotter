@@ -1,0 +1,17 @@
+{
+  "name": "codeotter",
+  "owner": {
+    "name": "CodeOtter",
+    "url": "https://codeotter.io"
+  },
+  "description": "Official CodeOtter plugin marketplace for OpenAI Codex: dual-engine AI code reviews, blast radius analysis, and pre-merge safety gates.",
+  "plugins": [
+    {
+      "name": "codeotter",
+      "source": "./plugins/codeotter",
+      "version": "0.10.0",
+      "description": "Dual-engine AI code review scores, blast radius analysis, outside-caller tracing, and pre-merge safety gates via MCP and Agent Skills.",
+      "keywords": ["code-review", "pull-request", "blast-radius", "merge-gates", "mcp"]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "codeotter",
+  "version": "0.10.0",
+  "description": "Dual-engine AI pull request review, calibrated quality & blast-radius scores, outside-caller impact tracing, and pre-merge safety gates.",
+  "author": {
+    "name": "CodeOtter",
+    "url": "https://codeotter.io"
+  },
+  "homepage": "https://codeotter.io",
+  "repository": "https://github.com/dharmeshgurnani/CodeOtter",
+  "license": "AGPL-3.0-only",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "extensions": {
+    "com.openai": {
+      "category": "code-review",
+      "uiHints": {
+        "color": "#c2410c"
+      }
+    }
+  }
+}

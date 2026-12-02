@@ -10,6 +10,7 @@ import { settings } from "./routes/settings.ts";
 import { auth } from "./routes/auth.ts";
 import { site } from "./routes/site.ts";
 import { auditRoutes } from "./routes/audit.ts";
+import { mcpRoutes } from "./routes/mcp.ts";
 
 export const app = new Hono();
 
@@ -18,6 +19,7 @@ app.use("/score", sameSite);
 app.use("/api/*", bodyLimit({ maxSize: 1e6, onError: (c) => c.json({ error: "Request body too large" }, 413) }));
 
 app.route("/webhooks", webhooks);
+app.route("/mcp", mcpRoutes);
 app.route("/api", reviews);
 app.route("/api/onboarding", onboarding);
 app.route("/api/settings", settings);

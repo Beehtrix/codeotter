@@ -1,0 +1,63 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dharmeshgurnani/codeotter",
+  "title": "CodeOtter",
+  "description": "Dual-engine AI pull request review, calibrated quality & blast-radius scoring, outside-caller tracing, and pre-merge safety gates.",
+  "version": "0.10.0",
+  "websiteUrl": "https://codeotter.io",
+  "repository": {
+    "url": "https://github.com/dharmeshgurnani/CodeOtter",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "codeotter",
+      "version": "0.10.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "CODEOTTER_URL",
+          "description": "Optional base URL of a self-hosted CodeOtter server to proxy team reviews, learned rules, and review queues",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "CODEOTTER_TOKEN",
+          "description": "Optional Bearer session token for an authenticated self-hosted CodeOtter server",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "CODEOTTER_ORG",
+          "description": "Optional organization scope (e.g. acme or gitlab~acme) when connecting to a CodeOtter server",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:4747/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer token for authenticated CodeOtter instances",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

@@ -37,7 +37,12 @@ if (IS_SERVER && !existsSync(DIST)) {
   try {
     const isWin = process.platform === "win32";
     const pnpmCmd = isWin ? "pnpm.cmd" : "pnpm";
-    execFileSync(pnpmCmd, ["-C", join(ROOT, "web"), "build"], { stdio: "inherit" });
+    const npmCmd = isWin ? "npm.cmd" : "npm";
+    try {
+      execFileSync(pnpmCmd, ["-C", join(ROOT, "web"), "build"], { stdio: "inherit" });
+    } catch {
+      execFileSync(npmCmd, ["--prefix", join(ROOT, "web"), "run", "build"], { stdio: "inherit" });
+    }
   } catch (err) {
     console.warn("Could not auto-build web frontend:", err instanceof Error ? err.message : undefined);
   }

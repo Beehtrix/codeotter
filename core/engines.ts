@@ -70,8 +70,8 @@ export interface Judgement {
   checks?: Gate[]; // custom checks, only when the language model was asked for them (no System One model)
 }
 export interface S1Progress { readyScores: Partial<Record<ScoreKey, number>>; gates: Gate[]; done: boolean; }
-type GateDef = { id: string; label: string; q: string; risk: boolean; needsGuide?: boolean; needsIssues?: boolean; mode?: "warn" | "block" };
-const S1_GATES: GateDef[] = [
+export type GateDef = { id: string; label: string; q: string; risk: boolean; needsGuide?: boolean; needsIssues?: boolean; mode?: "warn" | "block" };
+export const S1_GATES: GateDef[] = [
   { id: "title", label: "Title check", q: "The pull request title accurately describes the change.", risk: false },
   { id: "description", label: "Description check", q: "The pull request description explains what changed and why.", risk: false },
   { id: "security", label: "Security", q: "The change introduces a security risk (injection, auth bypass, secrets, unsafe deserialisation, SSRF, XSS).", risk: true },

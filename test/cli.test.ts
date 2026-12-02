@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -12,18 +12,29 @@ const cli = fileURLToPath(new URL('../tui/codeotter.ts', import.meta.url));
 const run = (args: string[], input?: string): string => execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', input, timeout: 10000 });
 assert.match(run(['--help']), /CodeOtter CLI/);
 assert.match(run(['--version']), /\d+\.\d+\.\d+/);
+const EXPECTED_LOCAL_TOOLS = [
+  'codeotter_review_diff',
+  'codeotter_get_gates',
+  'codeotter_review_local',
+  'codeotter_blast_radius',
+  'codeotter_check_gates',
+  'codeotter_review_pr',
+];
 const messages = [
   { jsonrpc: '2.0', id: 1, method: 'initialize' },
+  { jsonrpc: '2.0', method: 'notifications/initialized' },
   { jsonrpc: '2.0', id: 2, method: 'tools/list' },
   { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'codeotter_get_gates', arguments: {} } },
+  { jsonrpc: '2.0', id: 4, method: 'prompts/list' },
 ];
 const responses = run(['mcp'], messages.map(message => JSON.stringify(message)).join('\n') + '\n').trim().split('\n').map(line => JSON.parse(line));
-assert.equal(responses.length, 3, 'MCP stdout contains only protocol messages');
+assert.equal(responses.length, 4, 'MCP stdout contains only protocol responses (notifications get no reply)');
 assert.equal(responses[0].result.serverInfo.name, 'codeotter-mcp');
-assert.deepEqual(responses[1].result.tools.map((tool: { name: string }) => tool.name), ['codeotter_review_diff', 'codeotter_get_gates']);
+assert.deepEqual(responses[1].result.tools.map((tool: { name: string }) => tool.name), EXPECTED_LOCAL_TOOLS);
 const definitions = JSON.parse(responses[2].result.content[0].text);
 assert(definitions.gates.length > 0);
 assert(Object.keys(definitions.rubrics).length > 0);
+assert(responses[3].result.prompts.length >= 3);
 const temp = mkdtempSync(join(tmpdir(), 'codeotter-cli-env-'));
 try {
   const installation = join(temp, 'installation');
@@ -78,7 +89,7 @@ try {
   assert.equal(hostileResponses[2].error.code, -32602, 'tools/call without a diff string is Invalid params');
   assert.match(hostileResponses[2].error.message, /diff/);
   assert.equal(hostileResponses[3].id, 9);
-  assert.deepEqual(hostileResponses[3].result.tools.map((tool: { name: string }) => tool.name), ['codeotter_review_diff', 'codeotter_get_gates'], 'the server still answers after bad requests');
+  assert.deepEqual(hostileResponses[3].result.tools.map((tool: { name: string }) => tool.name), EXPECTED_LOCAL_TOOLS, 'the server still answers after bad requests');
   ctx.diagnostic('MCP server survives a null line and tools/call without arguments, answering with JSON-RPC errors.');
 } finally {
   assert.equal(dirname(temp), resolve(tmpdir()));

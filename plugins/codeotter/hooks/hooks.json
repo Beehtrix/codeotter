@@ -1,0 +1,17 @@
+{
+  "description": "Optional pre-PR merge gate check. Set CODEOTTER_GATE_ON_PR=1 to automatically run CodeOtter merge gates before `gh pr create`.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/pre-pr-gate.mjs\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}
