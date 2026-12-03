@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (2026-12-03)
 
+- **MCP server.** CodeOtter serves the Model Context Protocol at `/mcp` (Streamable HTTP) and as a stdio server (`codeotter mcp`), so MCP clients can run reviews from their own tools. Tools: `codeotter_review_diff`, `codeotter_review_local`, `codeotter_review_pr`, `codeotter_get_review`, `codeotter_get_gates`, `codeotter_check_gates`, `codeotter_blast_radius`, `codeotter_list_repos`, `codeotter_review_next`, `codeotter_get_fix_prompts` and `codeotter_get_learned_rules`. Prompts: `review-changes`, `pre-merge-gate` and `fix-findings`. Each call sees only the repositories its account may see. The MCP server is also published as `server.json`.
+- **Claude Code and Codex plugin** (`plugins/codeotter`): the MCP server, the `codeotter-review`, `codeotter-gates` and `codeotter-fix` skills, the `/codeotter:review`, `/codeotter:gates`, `/codeotter:blast-radius` and `/codeotter:fix` commands, a read-only `codeotter-reviewer` subagent, and an opt-in pre-PR hook (`CODEOTTER_GATE_ON_PR=1`). Installed from the marketplace files in the repository.
 - **Contributing.** CONTRIBUTING.md has a Tests policy (new functionality ships with tests, bug fixes add a regression test, untested behaviour changes are not merged) and the pull request template a matching checklist item. The CI workflow's token is limited to `contents: read`.
 
 ## 0.10.0 (2026-11-21)
