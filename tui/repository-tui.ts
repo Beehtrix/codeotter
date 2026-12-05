@@ -8,6 +8,7 @@ import { createRepositoryClient, repositoryRows, reviewComplete, repositoryRevie
 import type { RepositoryBoard, RepositoryClient, RepositoryRow } from "./repositories.ts";
 import { text } from "./review-output.ts";
 import { createTuiHeader, HEADER_HEIGHT } from "./tui-header.ts";
+import { openMcpDialog } from "./mcp-dialog.ts";
 
 export type RepositoryTuiOptions = {
   screen?: Widgets.Screen;
@@ -295,6 +296,11 @@ export async function startRepositoryTui(_flags: object = {}, { screen: provided
   screen.key("C-c", quit);
   const bindings: Record<string, () => void> = {
     q: quit, g: () => void load(), c: () => void copyDetails(), d: openChanges,
+    m: () => {
+      const back = screen.focused;
+      dialogOpen = true;
+      openMcpDialog(screen, { copy: (v) => clipboard(v, screen.program), onStatus: (s) => { status = s; render(); }, onClose: () => { dialogOpen = false; back?.focus(); render(); } });
+    },
     r: () => { if (rows[selected]) void calculate(begin(), [rows[selected]], true); },
     escape: () => { if (changesMode) { openChanges(); return; } request?.abort(); status = "Queue stopped · current review may finish · g Refresh"; render(); },
     tab: () => {
@@ -316,7 +322,9 @@ export async function startRepositoryTui(_flags: object = {}, { screen: provided
       render();
     },
   };
-  for (const [key, action] of Object.entries(bindings)) screen.key(key, action);
+  // While the MCP dialog is open its keys are its own.
+  let dialogOpen = false;
+  for (const [key, action] of Object.entries(bindings)) screen.key(key, () => { if (!dialogOpen) action(); });
   detail.key(["pageup", "pagedown"], (_, key) => { detail.scroll((key.name === "pageup" ? -1 : 1) * Math.max(1, Number(detail.height) - 3)); render(); });
   screen.on("resize", () => { render(); if (changesMode) void updateChanges(); });
   repos.focus(); void load();

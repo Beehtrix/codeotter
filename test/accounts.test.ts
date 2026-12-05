@@ -196,11 +196,11 @@ try {
   const secret = "https://github.com/acme/secret/pull/2";
   const mine = "https://github.com/acme/api/pull/1";
 
-  // Developer: only assigned repositories, no settings pages.
+  // Developer: only assigned repositories; the one settings page is their own MCP connections.
   const board = await call<Board>("/api/reviews?org=", { token: "tdev" });
   assert.equal(board.status, 200);
   assert.deepEqual(board.json.repos, ["acme/api"]);
-  assert.deepEqual(board.json.settingsPages, []);
+  assert.deepEqual(board.json.settingsPages, [{ id: "mcp", title: "MCP connections", group: "workspace" }]);
   assert.equal(board.json.onboardingNeeded, false);
   assert.deepEqual(board.json.reviewed.map((r) => r.pr.url), [mine]);
   assert.deepEqual((await call<Board>("/api/reviews?org=acme", { token: "tdev" })).json.reviewed.map((r) => r.pr.url), [mine]);

@@ -19,6 +19,7 @@ export const AUDIT_ACTIONS = [
   "model-provider.update", "git-provider.update", "git-provider.app", "auth-provider.update", "webhook-secret.update",
   "local-model.download", "local-model.use", "local-model.delete", "analyzer.download", "analyzer.delete",
   "issue-tracker.update", "settings.update", "review.post", "command.run", "pr-tool.run", "check.override", "check.override.refused", "rule.auto-off", "rule.auto-on", "rule.update", "fix.stacked",
+  "mcp-token.create", "mcp-token.revoke",
 ] as const;
 
 // <audit-actor>
@@ -87,9 +88,9 @@ export async function audit(actor: Actor | null, action: string, target: string,
 export const trimAudit = ({ max = AUDIT_MAX, days = AUDIT_DAYS, now = Date.now() } = {}) => auditStore.trim(max, new Date(now - days * 86400000).toISOString());
 
 // Settings route hooks: one entry per save or row action, named by page.
-const PAGE_ACTION: Record<string, string> = { repos: "repositories.update", repo: "repository-settings.update", model: "model-provider.update", git: "git-provider.update", oauth: "auth-provider.update", accounts: "account.update", trackers: "issue-tracker.update" };
+const PAGE_ACTION: Record<string, string> = { repos: "repositories.update", repo: "repository-settings.update", model: "model-provider.update", git: "git-provider.update", oauth: "auth-provider.update", accounts: "account.update", trackers: "issue-tracker.update", mcp: "mcp-token.create" };
 const ROW_ACTION: Record<string, string> = { download: "local-model.download", use: "local-model.use", delete: "local-model.delete", uninvite: "invite.remove" };
-const PAGE_ROW_ACTION: Record<string, Record<string, string>> = { analyzers: { download: "analyzer.download", delete: "analyzer.delete" } };
+const PAGE_ROW_ACTION: Record<string, Record<string, string>> = { analyzers: { download: "analyzer.download", delete: "analyzer.delete" }, mcp: { revoke: "mcp-token.revoke" } };
 export async function auditSettings(page: string, body: Record<string, unknown>, scope: { org?: string; repo?: string }) {
   if (page === "audit") return;
   const fields = settingsChanges(body);

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import readline from "node:readline";
 import { pathToFileURL } from "node:url";
 import { text, isSeverity } from "./review-output.ts";
+import { clearConnection, clientCommands, connectionFile, maskToken, probeConnection, readConnection, remoteTarget, saveConnection } from "./mcp-connection.ts";
 
 export type DiffFile = { path: string; additions: number; deletions: number };
 export type DiffOptions = { staged?: boolean; base?: string | null; files?: readonly string[] | null };
@@ -501,30 +502,15 @@ function formatMarkdownComment(result: LocalReview, _prUrl = "") {
 }
 
 // --- MCP (Model Context Protocol) Server Mode ---
-function normalizeMcpEndpoint(rawUrl: string, org: string | null): string {
-  let u: URL;
-  try {
-    u = new URL(rawUrl.trim());
-  } catch {
-    throw new Error(`Invalid CodeOtter server URL: ${rawUrl}`);
-  }
-  if (u.protocol !== "http:" && u.protocol !== "https:") {
-    throw new Error("CodeOtter server URL must use http:// or https://");
-  }
-  const basePath = u.pathname.replace(/\/+$/, "");
-  u.pathname = basePath.endsWith("/mcp") ? basePath : `${basePath}/mcp`;
-  if (org) u.searchParams.set("org", org);
-  return u.toString();
-}
-
-function startMcpServer(options: { url?: string | null; org?: string | null } = {}) {
+function startMcpServer(options: { url?: string | null; org?: string | null; local?: boolean } = {}) {
   // The client closed the pipe (EPIPE): nothing left to answer, leave quietly.
   process.stdout.on("error", () => process.exit(0));
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: false });
 
-  const remoteUrl = (options.url || process.env.CODEOTTER_URL || "").trim();
-  const remoteEndpoint = remoteUrl ? normalizeMcpEndpoint(remoteUrl, options.org || process.env.CODEOTTER_ORG || null) : "";
-  const remoteToken = (process.env.CODEOTTER_TOKEN || "").trim();
+  // --local serves this checkout even when a connection is saved (codeotter connect).
+  const remote = options.local ? null : remoteTarget(options);
+  const remoteEndpoint = remote?.endpoint || "";
+  const remoteToken = remote?.token || "";
 
   function send(response: unknown) {
     process.stdout.write(JSON.stringify(response) + "\n");
@@ -630,6 +616,58 @@ function startMcpServer(options: { url?: string | null; org?: string | null } = 
   });
 }
 
+// --- MCP connection: codeotter connect / disconnect ---
+// Reads a token typed at the terminal without echoing it.
+function readSecret(question: string): Promise<string> {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    const write = (rl as unknown as { _writeToOutput?: (s: string) => void });
+    let asked = false;
+    write._writeToOutput = (s: string) => { if (!asked) { process.stdout.write(s); asked = true; } };
+    rl.question(question, (answer) => { rl.close(); process.stdout.write("\n"); resolve(answer.trim()); });
+  });
+}
+
+async function connectCommand(urlArg: string | undefined, flags: { token: string | null; org: string | null }) {
+  const saved = readConnection();
+  if (!urlArg) {
+    if (!saved) {
+      console.log(`Not connected. ${c.bold}codeotter connect <server-url> --token <token>${c.reset}`);
+      console.log(`${c.dim}Create a token in the web app: Settings / Workspace / MCP connections.${c.reset}`);
+      return;
+    }
+    console.log(`${c.bold}Server${c.reset}  ${saved.url}${saved.org ? `  ${c.dim}org${c.reset} ${saved.org}` : ""}`);
+    console.log(`${c.bold}Token${c.reset}   ${maskToken(saved.token)}  ${c.dim}${connectionFile()}${c.reset}`);
+    try {
+      const p = await probeConnection(saved);
+      console.log(`${c.green}Connected${c.reset}: ${p.server} ${p.version}, ${p.tools} tools`);
+    } catch (err) {
+      console.error(`${c.red}Not reachable: ${(err as Error).message}${c.reset}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+  let token = flags.token === "-" ? readFileSync(0, "utf8").trim() : flags.token || (process.env.CODEOTTER_TOKEN || "").trim();
+  if (!token && process.stdin.isTTY) token = await readSecret("MCP token (Settings / MCP connections, blank for none): ");
+  const conn = { url: urlArg, token, org: flags.org ?? saved?.org ?? "" };
+  let probe;
+  try {
+    probe = await probeConnection(conn);
+  } catch (err) {
+    console.error(`${c.red}Could not connect: ${(err as Error).message}${c.reset}`);
+    process.exit(1);
+  }
+  const stored = saveConnection(conn);
+  console.log(`${c.green}Connected${c.reset} to ${stored.url}${stored.org ? ` (org ${stored.org})` : ""}: ${probe.server} ${probe.version}, ${probe.tools} tools.`);
+  console.log(`${c.dim}Saved to ${connectionFile()}. ${c.bold}codeotter mcp${c.reset}${c.dim} now proxies to this server (--local to serve this checkout).${c.reset}`);
+  console.log("\nAdd it to your MCP client:");
+  for (const cmd of clientCommands()) console.log(`  ${cmd}`);
+}
+
+function disconnectCommand() {
+  console.log(clearConnection() ? "Disconnected. codeotter mcp serves this checkout again." : "Not connected.");
+}
+
 // --- CLI Entry Point & Flag Parser ---
 function printHelp(toStderr = false) {
   (toStderr ? console.error : console.log)(`
@@ -644,7 +682,9 @@ ${c.bold}COMMANDS:${c.reset}
   review              Review local git diff (default outside a terminal)
   pr <url-or-number>  Review and score a pull request (GitHub, GitLab, Bitbucket, Azure DevOps, Forgejo, Gitea)
   ci                  Run automated CI gate checks with merge blocker exit codes
-  mcp                 Start Model Context Protocol (MCP) server over stdio (use --url to proxy a remote server)
+  mcp                 Start Model Context Protocol (MCP) server over stdio (proxies the saved connection; --local to serve this checkout)
+  connect [<url>]     Save a CodeOtter server for MCP (--token <t>, --org <o>); without a URL, show and test the saved one
+  disconnect          Forget the saved MCP connection
   help                Show this help message
 
 ${c.bold}OPTIONS:${c.reset}
@@ -661,6 +701,9 @@ ${c.bold}OPTIONS:${c.reset}
   --min-score <n>     Exit with code 1 if Quality score is less than <n> (default: 60)
   --post-comment      Post / update review scorecard comment on the Pull Request
   --json              Output raw JSON review payload
+  --url <url>         CodeOtter server for mcp (overrides the saved connection)
+  --token <token>     MCP access token for connect (- reads it from standard input)
+  --org <org>         Organization scope for connect and mcp
   -v, --version       Show version
   -h, --help          Show this help message
 `);
@@ -713,6 +756,7 @@ async function main() {
     baseUrl: flagValue("--base-url"),
     url: flagValue("--url"),
     org: flagValue("--org"),
+    token: flagValue("--token"),
     failOnGate: argv.includes("--fail-on-gate"),
     minScore,
     postComment: argv.includes("--post-comment"),
@@ -733,7 +777,18 @@ async function main() {
   }
 
   if (command === "mcp") {
-    startMcpServer({ url: flags.url, org: flags.org });
+    startMcpServer({ url: flags.url, org: flags.org, local: flags.local });
+    return;
+  }
+
+  if (command === "connect") {
+    const url = argv[1] && !argv[1].startsWith("-") ? argv[1] : undefined;
+    await connectCommand(url, { token: flags.token, org: flags.org });
+    return;
+  }
+
+  if (command === "disconnect") {
+    disconnectCommand();
     return;
   }
 
