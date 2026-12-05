@@ -36,9 +36,9 @@ export function createTuiHeader(screen: Widgets.Screen, mode: "repositories" | "
   const key = (name: string, action: string) => `{${PRIMARY}-fg}{bold}${name}{/bold}{/${PRIMARY}-fg} ${action}`;
   label({ top: 3, left: 2, right: 2, tags: true, content: local
     ? [key("r", "Review"), key("s", "Source"), key("a", "Ask"), key("t", "Tools"), key("?", "Help")].join("  ")
-    : [key("r", "Review"), key("g", "Refresh"), key("Esc", "Stop"), key("q/Ctrl+C", "Quit")].join("  ") });
+    : [key("r", "Review"), key("g", "Refresh"), key("m", "MCP"), key("Esc", "Stop"), key("q/Ctrl+C", "Quit")].join("  ") });
   label({ top: 4, left: 2, right: 2, content: `${local ? "Tab Focus" : "Tab/Shift+Tab Focus"} · ↑↓ Move · Enter Select · PgUp/PgDn Scroll` });
-  if (local) label({ top: 5, left: 2, right: 2, tags: true, content: [key("m", "Settings"), key("e", "Export"), key("Esc", "Cancel"), key("q", "Quit")].join("  ") });
+  if (local) label({ top: 5, left: 2, right: 2, tags: true, content: [key("m", "Settings"), key("c", "MCP"), key("e", "Export"), key("Esc", "Cancel"), key("q", "Quit")].join("  ") });
   const divider = label({ top: height - 1, left: 1, right: 1 });
   return {
     get height() { return height; },

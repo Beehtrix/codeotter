@@ -13,6 +13,7 @@ import type { ReviewSettings } from "./context.ts";
 import type { AnalyticsEvent } from "./analytics.ts";
 import type { LearnedState } from "./learned.ts";
 import type { SandboxSettings } from "./sandbox.ts";
+import type { McpToken } from "./mcp-tokens.ts";
 
 // Settings: one JSON value per key. The types are what this app writes; a missing key reads as null. Keys not listed
 // here (dynamic ones such as a forge id) read as unknown and the caller narrows.
@@ -56,6 +57,8 @@ export interface SettingsMap {
   runtimeDevices: Record<string, { device: string; model: string }>;
   issueTrackers: TrackerSettings;
   sso: SsoSetting;
+  // MCP access tokens (core/mcp-tokens.ts): hashes only
+  mcpTokens: McpToken[];
   [webhook: `${string}Webhook`]: { secret?: string };
   [origin: `${string}Origin`]: string;
   [learned: `learned:${string}`]: LearnedState;

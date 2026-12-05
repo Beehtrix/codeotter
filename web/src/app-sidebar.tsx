@@ -281,7 +281,9 @@ export function AppSidebar({ repositoriesLoaded = true, repos, route, openCounts
               {settingsPages.some((p) => p.group === "workspace") && (
                 <NavGroup title="Workspace" icon={Users} route={route} go={go} pages={settingsPages.filter((p) => p.group === "workspace").map((p) => ({ title: p.title, path: `/settings/${p.id}` }))} />
               )}
-              <NavGroup title="System" icon={Settings2} route={route} go={go} pages={settingsPages.filter((p) => p.group === "settings" || p.group === "admin").map((p) => ({ title: p.title, path: `/settings/${p.id}` }))} />
+              {settingsPages.some((p) => p.group === "settings" || p.group === "admin") && (
+                <NavGroup title="System" icon={Settings2} route={route} go={go} pages={settingsPages.filter((p) => p.group === "settings" || p.group === "admin").map((p) => ({ title: p.title, path: `/settings/${p.id}` }))} />
+              )}
             </SidebarMenu>
           </SidebarGroup>
         )}

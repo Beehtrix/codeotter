@@ -7,6 +7,7 @@ import { APP_URL } from "../config.ts";
 import { gate as decide, requestOrg } from "../access.ts";
 import { actorOf, withActor } from "../audit.ts";
 import { parseDiff } from "../diff.ts";
+import { isMcpToken, mcpTokenUser } from "../mcp-tokens.ts";
 import { handleMcpMessage, MCP_PROTOCOL_VERSION, SUPPORTED_MCP_VERSIONS } from "../mcp.ts";
 import type { JsonRpcResponse } from "../mcp.ts";
 import { sameSite, session } from "./middleware.ts";
@@ -44,7 +45,15 @@ const checkOrigin = createMiddleware(async (c, next) => {
 });
 
 const mcpGate = createMiddleware<Env>(async (c, next) => {
-  const g = await decide(bearerOrSession(c), "review");
+  const token = bearerOrSession(c);
+  // An MCP access token (cot_…, Settings / MCP connections) acts as its account with that account's current role.
+  if (isMcpToken(token)) {
+    const user = await mcpTokenUser(token);
+    if (!user || !user.role) return c.json({ error: "Invalid or revoked MCP token", login: false }, 401);
+    c.set("viewer", { user, role: user.role, ok: true });
+    return withActor(actorOf(user), next);
+  }
+  const g = await decide(token, "review");
   if (!g.ok) return c.json(g.refusal, 403);
   c.set("viewer", g);
   await withActor(actorOf(g.user), next);

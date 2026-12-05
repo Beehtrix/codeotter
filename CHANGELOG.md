@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **MCP connections.** Settings / Workspace / MCP connections shows the `/mcp` endpoint and creates personal MCP access tokens (`cot_…`, shown once, stored hashed) with ready-to-paste Claude Code, Codex and `mcp.json` setup. A token acts as its account, with that account's role and repositories, on `/mcp` only. Every role manages its own tokens; owners see and revoke all. `codeotter connect <url> --token <t> [--org <o>]` saves a connection (`~/.codeotter/connection.json`) that `codeotter mcp` then proxies to (`--local` serves the checkout); `codeotter connect` alone tests it, `codeotter disconnect` forgets it. The TUI has the same dialog (`m` in the repository view, `c` in the local view).
+
 ## 0.11.0 (2026-12-03)
 
 - **MCP server.** CodeOtter serves the Model Context Protocol at `/mcp` (Streamable HTTP) and as a stdio server (`codeotter mcp`), so MCP clients can run reviews from their own tools. Tools: `codeotter_review_diff`, `codeotter_review_local`, `codeotter_review_pr`, `codeotter_get_review`, `codeotter_get_gates`, `codeotter_check_gates`, `codeotter_blast_radius`, `codeotter_list_repos`, `codeotter_review_next`, `codeotter_get_fix_prompts` and `codeotter_get_learned_rules`. Prompts: `review-changes`, `pre-merge-gate` and `fix-findings`. Each call sees only the repositories its account may see. The MCP server is also published as `server.json`.
