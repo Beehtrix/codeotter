@@ -37,6 +37,35 @@
 
 ---
 
+## ⚡ Run it from npm
+
+No clone and no build. Needs Node 22.18 or later. The npm package is the CLI, the terminal UI and the MCP server; the web app runs from a clone or Docker (below).
+
+```bash
+npx -y codeotter --version
+```
+
+In a git repository, review your unstaged changes (`--staged` for staged ones, `--base main` for the commits on your branch). A fresh install has no model, so name one on the first run:
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+npx -y codeotter review --provider anthropic --model claude-sonnet-5-5
+
+# or a local model, no key
+ollama pull qwen2.5-coder
+npx -y codeotter review --provider ollama
+```
+
+Use it from Claude Code, Cursor or any MCP client that reads `mcpServers` JSON:
+
+```json
+{ "mcpServers": { "codeotter": { "command": "npx", "args": ["-y", "codeotter", "mcp"] } } }
+```
+
+Codex: `codex mcp add codeotter -- npx -y codeotter mcp`. The MCP tools read their model from `~/.codeotter/.env` (`LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`). Details: [Quickstart](https://docs.codeotter.io/docs/quickstart?utm_source=github&utm_medium=readme), [CLI](https://docs.codeotter.io/docs/cli?utm_source=github&utm_medium=readme), [MCP](https://docs.codeotter.io/docs/mcp?utm_source=github&utm_medium=readme).
+
+---
+
 ## 🚀 Deploy in one click
 
 <p>
@@ -53,7 +82,7 @@ Any Linux server (Docker):
 curl -fsSL https://raw.githubusercontent.com/dharmeshgurnani/CodeOtter/main/bin/install.sh | bash
 ```
 
-Local (Node 22+ and pnpm; for GitHub repositories, `gh auth status`):
+Local (Node 22.18+ and pnpm; for GitHub repositories, `gh auth status`):
 
 ```bash
 git clone https://github.com/dharmeshgurnani/CodeOtter.git
