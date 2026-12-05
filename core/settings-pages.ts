@@ -25,6 +25,7 @@ import type { LocalModel } from "./local-models.ts";
 import type { ReviewSettings } from "./context.ts";
 import { CONFIG_FILE, rulesAsText } from "./repo-rules.ts";
 import type { TrackerSettings } from "./trackers.ts";
+import { createMcpToken, mcpTokens, revokeMcpToken } from "./mcp-tokens.ts";
 import { dockerStatus, LIMITS, normalizeSandbox, SANDBOX_TIMEOUTS, sandboxConfig, sandboxReady } from "./sandbox.ts";
 import { analyzerAsset, analyzerBin, ANALYZER_IDS, ANALYZERS, canInstall, installAnalyzer, isAnalyzerId, removeAnalyzer } from "./analyzers.ts";
 
@@ -63,14 +64,14 @@ export type PageScope = { org?: string; repo?: string };
 export type Body = Record<string, unknown>;
 export type CookieWriter = { setCookie(name: string, value: string, maxAgeSeconds: number): void };
 export type ActionResult = { message: string } | { submit: { url: string; fields: Record<string, string> } };
-export type PageAction = (body: Body, http: CookieWriter, scope?: PageScope) => Promise<ActionResult>;
+export type PageAction = (body: Body, http: CookieWriter, scope?: PageScope, user?: SessionUser | null) => Promise<ActionResult>;
 export interface SettingsPage {
   title: string;
   group: SettingsGroup;
   access: Access;
   // `view`: the body just posted (a page whose Apply only changes what it shows, e.g. the audit log's filter).
   load(scope?: PageScope, user?: SessionUser | null, view?: Body): Promise<PageData>;
-  save(body: Body, scope?: PageScope): Promise<void>;
+  save(body: Body, scope?: PageScope, user?: SessionUser | null): Promise<void>;
   test?(): Promise<{ ok: boolean; reply: string; ms?: number }>;
   actions?: Record<string, PageAction>;
 }
@@ -1107,6 +1108,98 @@ SETTINGS_PAGES.queue = {
   },
 };
 SETTINGS_PAGES.audit = auditPage;
+// MCP connections: the /mcp endpoint and personal access tokens for MCP clients. Every role manages its own tokens
+// (developers included: a token sees only what its account sees); owners also see and revoke everyone's.
+// A new token is shown once, in the reply to the save that created it.
+const freshMcpTokens = new Map<string, string>();
+const mcpEndpoint = (org = "") => `${APP_URL}/mcp${org ? `?org=${encodeURIComponent(org)}` : ""}`;
+const day = (iso?: string) => (iso ? iso.slice(0, 10) : "");
+SETTINGS_PAGES.mcp = {
+  title: "MCP connections",
+  group: "workspace",
+  access: "review",
+  async load({ org = "" } = {}, user, view) {
+    const me = user?.id || "";
+    const owner = (await effectiveRole(user)) === "owner";
+    const fresh = view && isObj(view.create) ? freshMcpTokens.get(me) : undefined;
+    freshMcpTokens.delete(me);
+    const url = mcpEndpoint(org);
+    const names = owner && PB_URL ? new Map((await store.users()).map((u) => [u.id, userView(u).name])) : new Map<string, string>();
+    const tokens = (await mcpTokens()).filter((t) => owner || t.user === me);
+    const rows: Row[] = tokens.map((t) => ({
+      id: t.id,
+      label: t.name,
+      cells: {
+        name: t.name,
+        ...(owner && PB_URL ? { account: t.user === me ? `${names.get(t.user) || "You"} (you)` : names.get(t.user) || { text: "Deleted account", tone: "muted" } } : {}),
+        token: { text: `cot_…${t.hint}`, mono: true },
+        created: { text: day(t.created), mono: true },
+        used: t.lastUsed ? { text: day(t.lastUsed), mono: true } : { text: "Never", tone: "muted" },
+      },
+      actions: [{ id: "revoke", label: "Revoke", variant: "outline", danger: true }],
+    }));
+    const sections: Section[] = [
+      {
+        id: "endpoint",
+        title: "Endpoint",
+        fields: [
+          { key: "url", label: "Streamable HTTP", type: "readonly" },
+          { key: "cli", label: "CLI (stdio)", type: "readonly" },
+        ],
+      },
+    ];
+    const values: Record<string, Record<string, unknown>> = {
+      endpoint: { url, cli: `codeotter connect ${APP_URL}${org ? ` --org ${org}` : ""} --token <token>` },
+    };
+    if (fresh) {
+      sections.push({
+        id: "new",
+        title: "New token",
+        description: "Shown once. Copy it now.",
+        fields: [
+          { key: "token", label: "Token", type: "readonly" },
+          { key: "claude", label: "Claude Code", type: "readonly" },
+          { key: "codex", label: "Codex", type: "readonly" },
+          { key: "json", label: "mcp.json", type: "readonly" },
+        ],
+      });
+      values.new = {
+        token: fresh,
+        claude: `claude mcp add --transport http codeotter ${url} --header "Authorization: Bearer ${fresh}"`,
+        codex: `codeotter connect ${APP_URL}${org ? ` --org ${org}` : ""} --token ${fresh} && codex mcp add codeotter -- codeotter mcp`,
+        json: JSON.stringify({ mcpServers: { codeotter: { type: "http", url, headers: { Authorization: `Bearer ${fresh}` } } } }),
+      };
+    }
+    sections.push(
+      {
+        id: "tokens",
+        title: "Tokens",
+        description: owner ? "Every account's tokens. A token acts as its account, on /mcp only." : "A token acts as your account, on /mcp only.",
+        fields: [{ key: "rows", label: "Tokens", type: "table", columns: [{ key: "name", label: "Name" }, ...(owner && PB_URL ? [{ key: "account", label: "Account" }] : []), { key: "token", label: "Token" }, { key: "created", label: "Created" }, { key: "used", label: "Last used" }] }],
+      },
+      {
+        id: "create",
+        title: "New connection",
+        fields: [{ key: "name", label: "Name", type: "text", placeholder: "Claude Code on laptop" }],
+        actions: [{ id: "save", label: "Create token" }],
+      },
+    );
+    values.tokens = { rows };
+    values.create = { name: "" };
+    return { sections, values };
+  },
+  async save(body, _scope, user) {
+    if (!isObj(body.create)) return;
+    const { token } = await createMcpToken(user, body.create.name);
+    freshMcpTokens.set(user?.id || "", token);
+  },
+  actions: {
+    async revoke(body, _http, _scope, user) {
+      const t = await revokeMcpToken(String(body?.item || ""), user, (await effectiveRole(user)) === "owner");
+      return { message: `Revoked ${t.name}.` };
+    },
+  },
+};
 // Local models page: what is downloaded, what is available, one action per row. Nothing downloads by itself.
 // What a running sidecar reports as its device, as GPU or CPU: laya and llama.cpp say vulkan:N / VulkanN / cuda /
 // metal, the Python sidecar cuda or cpu.

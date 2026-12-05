@@ -82,6 +82,11 @@ test("MCP protocol, Streamable HTTP route, and Claude/Codex plugin manifests", a
       return u ? Response.json({ token: auth, record: u }) : Response.json({ message: "no" }, { status: 401 });
     }
     if (path === "collections/users/records") return Response.json({ items: users, totalItems: users.length, totalPages: 1 });
+    if (path.startsWith("collections/settings/records") && (method === "POST" || method === "PATCH")) {
+      const body = JSON.parse(String(init.body)) as { key: string; value: unknown };
+      settings[body.key] = body.value;
+      return Response.json({ id: body.key, ...body });
+    }
     if (path === "collections/settings/records") {
       const filter = url.searchParams.get("filter") || "";
       const m = /^key="([^"]+)"$/.exec(filter);
@@ -141,6 +146,29 @@ test("MCP protocol, Streamable HTTP route, and Claude/Codex plugin manifests", a
     assert.equal(((await parseErr.json()) as { error: { code: number } }).error.code, -32700);
   }
   ctx.diagnostic("Streamable HTTP /mcp enforces POST-only, Origin/cross-site protection, Bearer auth, and JSON parse errors");
+
+  // 1b. MCP access tokens: act as their account on /mcp only; revoked or unknown tokens are refused.
+  {
+    const { createMcpToken, revokeMcpToken } = await import("../core/mcp-tokens.ts");
+    const dev = { id: "u3", name: "Dev", email: "", role: "developer" as const, avatar: "", token: "" };
+    const { token, row } = await createMcpToken(dev, "laptop");
+    assert.match(token, /^cot_[A-Za-z0-9_-]{43}$/);
+    assert.ok(!JSON.stringify(settings.mcpTokens).includes(token), "only the hash is stored");
+    const ok = await rpc(token, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "codeotter_list_repos", arguments: {} } });
+    assert.equal(ok.status, 200);
+    const listed = JSON.stringify(await ok.json());
+    assert.ok(listed.includes("acme/api") && !listed.includes("acme/secret"), "a developer token sees only assigned repositories");
+    const api = await app.request("/api/settings/repos", { headers: { authorization: `Bearer ${token}`, cookie: `pr_auth=${token}` } });
+    assert.equal(api.status, 403, "an MCP token is not a session");
+    const page = await app.request("/api/settings/mcp", { headers: { cookie: "pr_auth=dev-token" } });
+    assert.equal(page.status, 200, "developers reach their MCP connections page");
+    assert.ok(JSON.stringify(await page.json()).includes("laptop"));
+    await assert.rejects(revokeMcpToken(row.id, { ...dev, id: "u9" }, false), /Unknown token/, "others cannot revoke");
+    await revokeMcpToken(row.id, dev, false);
+    assert.equal((await rpc(token, { jsonrpc: "2.0", id: 1, method: "ping" })).status, 401, "revoked token refused");
+    assert.equal((await rpc(`cot_${"x".repeat(43)}`, { jsonrpc: "2.0", id: 1, method: "ping" })).status, 401);
+  }
+  ctx.diagnostic("MCP access tokens: scoped to their account, /mcp only, revocable");
 
   // 2. Initialize, protocol negotiation, notifications, prompts, and tools/list.
   {

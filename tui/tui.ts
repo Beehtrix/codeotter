@@ -6,6 +6,8 @@ import { createWorkspace, reviewSections } from "./workspace.ts";
 import type { Workspace, WorkspaceEntry, WorkspaceKind, WorkspaceOptions } from "./workspace.ts";
 import { text } from "./review-output.ts";
 import { createTuiHeader, HEADER_HEIGHT } from "./tui-header.ts";
+import { openMcpDialog } from "./mcp-dialog.ts";
+import { copyText } from "./clipboard.ts";
 
 export type TuiFlags = WorkspaceOptions & { local?: boolean };
 type Action = { label: string; run: () => void };
@@ -139,21 +141,27 @@ export async function startTui(flags: TuiFlags = {}, { screen: suppliedScreen, w
       });
     });
   }
+  // The MCP connection dialog (same connection as `codeotter connect`); its keys are its own while open.
+  let dialog = false;
+  function mcp() {
+    dialog = true;
+    openMcpDialog(screen, { copy: (v) => copyText(v, screen.program), onStatus: (s) => { status = s; render(); }, onClose: () => { dialog = false; nav.focus(); render(); } });
+  }
   function quit() { closed = true; controller?.abort(); modal?.destroy(); screen.destroy(); }
   nav.on("select", (_, index) => { if (!controller && !modal) actions[index]?.run(); });
   screen.key("C-c", quit);
   screen.key("escape", () => { if (!modal && controller) controller.abort(); });
   const bindings: Record<string, () => void> = {
-    q: quit, r: () => run("review"), s: source, a: ask, t: tools, h: history, m: model,
+    q: quit, r: () => run("review"), s: source, a: ask, t: tools, h: history, m: model, c: mcp,
     e: () => active ? prompt("Export JSON (new file)", `codeotter-${Date.now()}.json`, filename => {
       try { status = `Exported ${workspace.export(active, filename)}`; } catch (error) { status = (error as Error).message; } render();
     }) : show("Export", "Run a review or tool first."),
     g: () => refresh(),
-    "?": () => show("Keys", "r  Review current source\ns  Choose unstaged / staged / base branch / patch\ng  Refresh diff\na  Ask about current diff\nt  Describe / Improve / Docs / Changelog drafts\nm  Provider, model, endpoint, review title/description\nh  Session history (last 20 results)\ne  Export selected result as JSON (never overwrites)\nTab  Switch focus\nArrows / j,k / PgUp,PgDn  Navigate or scroll\nEsc  Cancel request or close menu\nq / Ctrl-C  Quit\n\nLocal workspace only. Untracked files are not in git diff.\nTools produce drafts; no files or PRs are changed.\nAPI keys come from your environment or --key.\nThe web app provides organization and account administration."),
+    "?": () => show("Keys", "r  Review current source\ns  Choose unstaged / staged / base branch / patch\ng  Refresh diff\na  Ask about current diff\nt  Describe / Improve / Docs / Changelog drafts\nm  Provider, model, endpoint, review title/description\nc  MCP connection: the server codeotter mcp proxies to\nh  Session history (last 20 results)\ne  Export selected result as JSON (never overwrites)\nTab  Switch focus\nArrows / j,k / PgUp,PgDn  Navigate or scroll\nEsc  Cancel request or close menu\nq / Ctrl-C  Quit\n\nLocal workspace only. Untracked files are not in git diff.\nTools produce drafts; no files or PRs are changed.\nAPI keys come from your environment or --key.\nThe web app provides organization and account administration."),
   };
-  for (const [key, action] of Object.entries(bindings)) screen.key(key, () => { if (!modal && !controller) action(); });
+  for (const [key, action] of Object.entries(bindings)) screen.key(key, () => { if (!modal && !controller && !dialog) action(); });
   screen.key("q", () => { if (controller && !modal) quit(); });
-  screen.key("tab", () => { if (!modal) { (screen.focused === nav ? detail : nav).focus(); render(); } });
+  screen.key("tab", () => { if (!modal && !dialog) { (screen.focused === nav ? detail : nav).focus(); render(); } });
   detail.key(["pageup", "pagedown"], (_, key) => { detail.scroll((key.name === "pageup" ? -1 : 1) * Math.max(1, Number(detail.height) - 3)); render(); });
   screen.on("resize", render);
   nav.focus(); refresh();

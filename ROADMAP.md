@@ -2,6 +2,7 @@
 
 | Status | Feature | Date |
 | :---: | :--- | :--- |
+| [x] | MCP connections: personal MCP access tokens (Settings / MCP connections, every role), `codeotter connect` / `disconnect`, TUI connection dialog | 2026-12-05 |
 | [x] | MCP server (Streamable HTTP `POST /mcp` with Bearer/cookie auth, Origin checks, org & developer repo scoping; expanded stdio `codeotter mcp` with local review, blast radius, gate check, PR review, prompts and `--url` remote proxy; `server.json` MCP Registry manifest) plus Claude Code & OpenAI Codex plugin marketplaces (`plugins/codeotter`: shared `.mcp.json`, Agent Skills, slash commands, `codeotter-reviewer` subagent and opt-in pre-PR gate hook) | 2026-11-27 |
 | [x] | Review result as a GitHub check run (`codeotter/checks`: conclusion, scores and gates summary, finding annotations) where the App is installed, commit status elsewhere; `/override <check|all> <reason>` by requested reviewers (never the author), per-repository switch, audited | 2026-11-21 |
 | [x] | Review next: open pull requests of the active organization ranked by stored triage/review risk and blast radius, failed gates, verdict, waiting time, size and draft status (unscored PRs by waiting time); related PRs grouped by linked issue or ticket, stacked bases and branch prefix; optional per-organization review SLA (Settings → Workspace → Review queue). Home section and `GET /api/review-next` | 2026-11-21 |

@@ -10,6 +10,10 @@ import { test } from 'node:test';
 
 test('CLI: help, version, MCP, installation isolation', async (ctx) => {
 
+// Never read or write the real ~/.codeotter/connection.json.
+const connTemp = mkdtempSync(join(tmpdir(), 'codeotter-conn-'));
+process.env.CODEOTTER_CONNECTION_FILE = join(connTemp, 'connection.json');
+delete process.env.CODEOTTER_URL;
 const cli = fileURLToPath(new URL('../tui/codeotter.ts', import.meta.url));
 const run = (args: string[], input?: string): string => execFileSync(process.execPath, [cli, ...args], { encoding: 'utf8', input, timeout: 10000 });
 assert.match(run(['--help']), /CodeOtter CLI/);
@@ -140,5 +144,11 @@ try {
   assert.equal(dirname(temp), resolve(tmpdir()));
   rmSync(temp, { recursive: true, force: true });
 }
+assert.match(run(['connect']), /Not connected/, 'connect without a URL or saved connection says so');
+assert.match(run(['disconnect']), /Not connected/);
+writeFileSync(process.env.CODEOTTER_CONNECTION_FILE, JSON.stringify({ url: 'http://127.0.0.1:9', token: 'cot_x', org: '' }));
+assert.match(run(['disconnect']), /Disconnected/, 'disconnect removes the saved connection');
+rmSync(connTemp, { recursive: true, force: true });
+ctx.diagnostic('connect / disconnect read and clear the connection file.');
 ctx.diagnostic('CLI smoke tests passed: help, version, headless MCP and installation environment isolation.');
 });

@@ -9,12 +9,14 @@ on:
 jobs:
   triage:
     runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
     steps:
       - name: Assign default project status and labels
         uses: actions/github-script@v9
         with:
           script: |
-            const context = github.context;
             const issueOrPr = context.payload.issue || context.payload.pull_request;
             if (!issueOrPr) return;
             
