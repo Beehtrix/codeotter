@@ -3,7 +3,7 @@
 // Needs the npm registry (the tarball's own dependencies are installed); run it with `pnpm test:pack`.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -106,6 +106,33 @@ test('npm package: tarball contents, install, and the launcher on this Node', as
       assert.doesNotMatch(mcp.stderr, /ExperimentalWarning/, `${label}: stderr has no experimental warning`);
     }
     ctx.diagnostic('Installed MCP server answers initialize, tools/list and a blast-radius call with variables unset and with unexpanded placeholders.');
+
+    // 5. With CODEOTTER_HOME unset, a review keeps its data in ~/.codeotter and writes nothing into the package folder:
+    // npx replaces that folder on every update and `sudo npm install -g` leaves it read-only.
+    const pkg = join(app, 'node_modules', manifest.name);
+    const user = join(temp, 'user');
+    mkdirSync(user);
+    const before = readdirSync(pkg, { recursive: true }).sort();
+    const readOnly = process.platform !== 'win32' && process.getuid?.() !== 0;
+    if (readOnly) chmodSync(pkg, 0o555);
+    try {
+      const { CODEOTTER_HOME: _home, ...userEnv } = env;
+      const reviewSession = [
+        { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'npm-pack-test', version: '1' } } },
+        { jsonrpc: '2.0', method: 'notifications/initialized' },
+        { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'codeotter_review_local', arguments: {} } },
+      ].map((message) => JSON.stringify(message)).join('\n') + '\n';
+      const model = { LLM_BASE_URL: 'http://127.0.0.1:9/v1', LLM_MODEL: 'pack-test', LLM_API_KEY: 'pack-test' };
+      const review = run(process.execPath, [bin, 'mcp'], { cwd: repo, env: { ...userEnv, ...model, HOME: user, USERPROFILE: user }, input: reviewSession });
+      assert.equal(review.status, 0, `review: MCP server exited ${review.status}: ${review.stderr}`);
+      const result = JSON.parse(review.stdout.trim().split('\n')[1]).result;
+      assert.doesNotMatch(result.content[0].text, /EACCES|EROFS|EPERM|permission denied/i, 'a review does not need a writable package folder');
+      assert.ok(existsSync(join(user, '.codeotter', 'scores')), 'review data lives in ~/.codeotter');
+    } finally {
+      if (readOnly) chmodSync(pkg, 0o755);
+    }
+    assert.deepEqual(readdirSync(pkg, { recursive: true }).sort(), before, 'nothing is written into the installed package folder');
+    ctx.diagnostic(`With CODEOTTER_HOME unset, a review writes to ~/.codeotter only${readOnly ? ', with the package folder read-only' : ''}.`);
   } finally {
     assert.equal(dirname(temp), resolve(tmpdir()));
     rmSync(temp, { recursive: true, force: true });

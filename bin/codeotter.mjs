@@ -4,6 +4,8 @@
 // the sources stay .ts and `node tui/codeotter.ts` from a clone is unchanged.
 import * as nodeModule from "node:module";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const { registerHooks, stripTypeScriptTypes } = nodeModule;
@@ -35,6 +37,10 @@ registerHooks({
     return nextLoad(url, context);
   },
 });
+
+// Installed from npm, the package folder is no place for data: npx replaces it on every update and a global install is
+// often read-only (`sudo npm i -g`). Keep data in ~/.codeotter unless CODEOTTER_HOME names an installation.
+if (!process.env.CODEOTTER_HOME?.trim()) process.env.CODEOTTER_HOME = join(homedir(), ".codeotter");
 
 // tui/codeotter.ts and core/config.ts decide "am I the entry point" by comparing process.argv[1] with their own path.
 process.argv[1] = fileURLToPath(entry);

@@ -270,6 +270,9 @@ test("MCP protocol, Streamable HTTP route, and Claude/Codex plugin manifests", a
     const codexPlugin = readJson("plugins/codeotter/.codex-plugin/plugin.json");
     assert.equal(claudePlugin.name, "codeotter");
     assert.equal(codexPlugin.name, "codeotter");
+    // Claude Code passes a bare ${NAME} through literally when the variable is unset, so every value needs a :- default.
+    const mcpEnvMap = (readJson("plugins/codeotter/.mcp.json").mcpServers as Record<string, { env: Record<string, string> }>).codeotter.env;
+    for (const [name, value] of Object.entries(mcpEnvMap)) assert.doesNotMatch(value, /\$\{[A-Z0-9_]+\}/, `.mcp.json ${name} has a :- default`);
 
     for (const rel of [
       "plugins/codeotter/.mcp.json",
