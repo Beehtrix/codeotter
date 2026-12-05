@@ -4,9 +4,9 @@
       "command": "npx",
       "args": ["-y", "codeotter", "mcp"],
       "env": {
-        "CODEOTTER_URL": "${CODEOTTER_URL}",
-        "CODEOTTER_ORG": "${CODEOTTER_ORG}",
-        "CODEOTTER_TOKEN": "${CODEOTTER_TOKEN}"
+        "CODEOTTER_URL": "${CODEOTTER_URL:-}",
+        "CODEOTTER_ORG": "${CODEOTTER_ORG:-}",
+        "CODEOTTER_TOKEN": "${CODEOTTER_TOKEN:-}"
       }
     }
   }

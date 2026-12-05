@@ -244,7 +244,20 @@ test("MCP protocol, Streamable HTTP route, and Claude/Codex plugin manifests", a
     const serverJson = readJson("server.json");
     assert.equal(serverJson.name, "io.github.dharmeshgurnani/codeotter");
     assert.ok(Array.isArray(serverJson.packages) && serverJson.packages.length > 0);
-    assert.ok(Array.isArray(serverJson.remotes) && serverJson.remotes.length > 0);
+
+    // The registry reads `mcpName` from the published npm tarball to verify ownership, needs the npm package at the
+    // listed version, and rejects localhost or private-network remotes.
+    const packageJson = readJson("package.json");
+    assert.equal(packageJson.mcpName, serverJson.name, "package.json mcpName matches the registry name");
+    const [npmPackage] = serverJson.packages as Rec[];
+    assert.equal(npmPackage.identifier, packageJson.name);
+    assert.equal(npmPackage.version, packageJson.version, "server.json package version matches package.json");
+    assert.equal(serverJson.version, packageJson.version, "server.json version matches package.json");
+    for (const remote of (serverJson.remotes ?? []) as { url: string }[]) {
+      const { protocol, hostname } = new URL(remote.url);
+      assert.equal(protocol, "https:", `remote ${remote.url} uses https`);
+      assert.doesNotMatch(hostname, /^(localhost|127\.|0\.0\.0\.0$|10\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1?\]$)|\.local(host)?$/, `remote ${remote.url} is publicly reachable`);
+    }
 
     for (const rel of [".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json"]) {
       const m = readJson(rel);

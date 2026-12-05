@@ -1,15 +1,33 @@
 {
   "name": "codeotter",
   "version": "0.11.0",
-  "private": true,
   "type": "module",
   "license": "AGPL-3.0-only",
-  "repository": "dharmeshgurnani/CodeOtter",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dharmeshgurnani/CodeOtter.git"
+  },
   "homepage": "https://codeotter.io",
   "description": "CodeOtter — Dual-engine AI code review scores, blast radius analysis, and merge gates from any open model, self-hosted.",
+  "mcpName": "io.github.dharmeshgurnani/codeotter",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "code-review",
+    "ai-code-review",
+    "pull-request",
+    "claude-code",
+    "codex",
+    "cli"
+  ],
   "bin": {
-    "codeotter": "./tui/codeotter.ts"
+    "codeotter": "./bin/codeotter.mjs"
   },
+  "files": [
+    "bin/codeotter.mjs",
+    "core/",
+    "tui/"
+  ],
   "scripts": {
     "cli": "node tui/codeotter.ts",
     "tui": "node tui/codeotter.ts tui",
@@ -24,6 +42,7 @@
     "lint": "tsc -p .",
     "test": "tsc -p . && node --test \"test/*.test.ts\" && npm --prefix web test",
     "test:core": "node --test \"test/*.test.ts\"",
+    "test:pack": "node --test test/package/npm-pack.test.ts",
     "test:watch": "node --test --watch \"test/*.test.ts\"",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"core/**\" --test-coverage-include=\"tui/**\" \"test/*.test.ts\"",
     "test:e2e": "npm --prefix web run test:e2e",

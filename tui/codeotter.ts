@@ -517,14 +517,21 @@ function normalizeMcpEndpoint(rawUrl: string, org: string | null): string {
   return u.toString();
 }
 
+// MCP clients pass env through from a manifest, so a variable the user never set can arrive empty or as the literal
+// "${NAME}" (Claude Code does this for `${NAME}` without a default). Both mean "not configured".
+function mcpEnv(name: string): string {
+  const value = (process.env[name] || "").trim();
+  return value.startsWith("${") && value.endsWith("}") ? "" : value;
+}
+
 function startMcpServer(options: { url?: string | null; org?: string | null } = {}) {
   // The client closed the pipe (EPIPE): nothing left to answer, leave quietly.
   process.stdout.on("error", () => process.exit(0));
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: false });
 
-  const remoteUrl = (options.url || process.env.CODEOTTER_URL || "").trim();
-  const remoteEndpoint = remoteUrl ? normalizeMcpEndpoint(remoteUrl, options.org || process.env.CODEOTTER_ORG || null) : "";
-  const remoteToken = (process.env.CODEOTTER_TOKEN || "").trim();
+  const remoteUrl = (options.url || mcpEnv("CODEOTTER_URL")).trim();
+  const remoteEndpoint = remoteUrl ? normalizeMcpEndpoint(remoteUrl, options.org || mcpEnv("CODEOTTER_ORG") || null) : "";
+  const remoteToken = mcpEnv("CODEOTTER_TOKEN");
 
   function send(response: unknown) {
     process.stdout.write(JSON.stringify(response) + "\n");

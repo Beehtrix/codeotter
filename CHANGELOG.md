@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **npm package.** `npx codeotter` and `npm install -g codeotter` (Node 22.18 or newer) run the same CLI as `node tui/codeotter.ts` from a clone, with no build step. The package ships the launcher `bin/codeotter.mjs`, `core/` and `tui/` only. Node refuses to strip types from files under `node_modules`, so the launcher strips the package's own `.ts` files as it loads them.
+- **Claude Code plugin install.** `claude plugin install codeotter@codeotter` failed with `agents: Invalid string: must end with ".md"`. `plugin.json` no longer sets `agents`; the `codeotter-reviewer` subagent still loads from the plugin's `agents/` folder. `claude plugin validate .` passes and now runs in CI.
+- **MCP server environment.** `codeotter mcp` treats an empty `CODEOTTER_URL`, `CODEOTTER_ORG` or `CODEOTTER_TOKEN`, or one still holding an unexpanded `${NAME}`, as unset. Claude Code passes the literal `${CODEOTTER_URL}` for a variable you never set, and the server used to exit with `Invalid CodeOtter server URL`. The plugin's `.mcp.json` now uses `${NAME:-}`.
+- **MCP Registry listing.** `package.json` carries `mcpName`, the name the registry checks against `server.json` to verify the npm package. `server.json` no longer lists the localhost `remotes` entry, which the registry does not accept.
+
 ## 0.11.0 (2026-12-03)
 
 - **MCP server.** CodeOtter serves the Model Context Protocol at `/mcp` (Streamable HTTP) and as a stdio server (`codeotter mcp`), so MCP clients can run reviews from their own tools. Tools: `codeotter_review_diff`, `codeotter_review_local`, `codeotter_review_pr`, `codeotter_get_review`, `codeotter_get_gates`, `codeotter_check_gates`, `codeotter_blast_radius`, `codeotter_list_repos`, `codeotter_review_next`, `codeotter_get_fix_prompts` and `codeotter_get_learned_rules`. Prompts: `review-changes`, `pre-merge-gate` and `fix-findings`. Each call sees only the repositories its account may see. The MCP server is also published as `server.json`.

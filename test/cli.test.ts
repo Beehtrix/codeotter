@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn as spawnProcess, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -91,6 +93,49 @@ try {
   assert.equal(hostileResponses[3].id, 9);
   assert.deepEqual(hostileResponses[3].result.tools.map((tool: { name: string }) => tool.name), EXPECTED_LOCAL_TOOLS, 'the server still answers after bad requests');
   ctx.diagnostic('MCP server survives a null line and tools/call without arguments, answering with JSON-RPC errors.');
+
+  // MCP clients pass env straight through from a manifest. Claude Code hands an unset `${NAME}` (no default) to the
+  // server as that literal text. Empty and placeholder values mean "not configured": local mode, nothing sent upstream.
+  const listTools = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) + '\n';
+  const notConfigured: Record<string, NodeJS.ProcessEnv> = {
+    'empty values': { CODEOTTER_URL: '', CODEOTTER_ORG: '', CODEOTTER_TOKEN: '' },
+    'unexpanded placeholders': { CODEOTTER_URL: '${CODEOTTER_URL}', CODEOTTER_ORG: '${CODEOTTER_ORG}', CODEOTTER_TOKEN: '${CODEOTTER_TOKEN}' },
+  };
+  for (const [label, vars] of Object.entries(notConfigured)) {
+    const local = spawnSync(process.execPath, [cli, 'mcp'], { cwd: temp, env: { ...env, ...vars }, encoding: 'utf8', input: listTools, timeout: 10000 });
+    assert.equal(local.status, 0, `MCP server starts with ${label}: ${local.stderr}`);
+    assert.deepEqual(JSON.parse(local.stdout.trim()).result.tools.map((tool: { name: string }) => tool.name), EXPECTED_LOCAL_TOOLS, `${label} select the local tools`);
+  }
+
+  // With a real server URL, a placeholder org and token are dropped and real ones are still sent. The child runs
+  // asynchronously because spawnSync would block this process while it is the one answering.
+  const requests: { url: string; authorization: string | undefined }[] = [];
+  const remote = createServer((req, res) => {
+    requests.push({ url: req.url ?? '', authorization: req.headers.authorization });
+    req.resume();
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { tools: [] } }));
+  });
+  await new Promise<void>((listening) => remote.listen(0, '127.0.0.1', listening));
+  try {
+    const url = `http://127.0.0.1:${(remote.address() as AddressInfo).port}`;
+    const viaRemote = (vars: NodeJS.ProcessEnv) => new Promise<string>((done, fail) => {
+      const child = spawnProcess(process.execPath, [cli, 'mcp'], { cwd: temp, env: { ...env, ...vars }, timeout: 10000 });
+      let stdout = '';
+      child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
+      child.once('error', fail);
+      child.once('close', (status) => (status === 0 ? done(stdout) : fail(new Error(`MCP proxy exited with ${status}`))));
+      child.stdin.end(listTools);
+    });
+    const dropped = await viaRemote({ CODEOTTER_URL: url, CODEOTTER_ORG: '${CODEOTTER_ORG}', CODEOTTER_TOKEN: '${CODEOTTER_TOKEN}' });
+    assert.deepEqual(JSON.parse(dropped).result.tools, [], 'a real URL still proxies to the server');
+    assert.deepEqual(requests.at(-1), { url: '/mcp', authorization: undefined }, 'placeholder org and token are not sent');
+    await viaRemote({ CODEOTTER_URL: url, CODEOTTER_ORG: 'acme', CODEOTTER_TOKEN: 'secret' });
+    assert.deepEqual(requests.at(-1), { url: '/mcp?org=acme', authorization: 'Bearer secret' }, 'real org and token are sent');
+  } finally {
+    remote.close();
+  }
+  ctx.diagnostic('MCP server treats empty and unexpanded ${NAME} CODEOTTER_URL/ORG/TOKEN as unset and still honours real values.');
 } finally {
   assert.equal(dirname(temp), resolve(tmpdir()));
   rmSync(temp, { recursive: true, force: true });

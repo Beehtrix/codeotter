@@ -45,19 +45,5 @@
         }
       ]
     }
-  ],
-  "remotes": [
-    {
-      "type": "streamable-http",
-      "url": "http://localhost:4747/mcp",
-      "headers": [
-        {
-          "name": "Authorization",
-          "description": "Bearer token for authenticated CodeOtter instances",
-          "isRequired": false,
-          "isSecret": true
-        }
-      ]
-    }
   ]
 }
