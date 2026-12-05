@@ -62,14 +62,21 @@ export function clearConnection(): boolean {
   return true;
 }
 
+// MCP clients pass env through from a manifest, so a variable the user never set can arrive empty or as the literal
+// "${NAME}" (Claude Code does this for `${NAME}` without a default). Both mean "not configured".
+export function mcpEnv(name: string): string {
+  const value = (process.env[name] || "").trim();
+  return value.startsWith("${") && value.endsWith("}") ? "" : value;
+}
+
 // The remote a stdio `codeotter mcp` proxies to: --url / CODEOTTER_URL first, else the saved connection.
 // CODEOTTER_TOKEN and CODEOTTER_ORG override the saved token and organization.
 export function remoteTarget(flags: { url?: string | null; org?: string | null } = {}): { endpoint: string; token: string } | null {
   const saved = readConnection();
-  const url = (flags.url || process.env.CODEOTTER_URL || "").trim() || saved?.url || "";
+  const url = (flags.url || mcpEnv("CODEOTTER_URL")).trim() || saved?.url || "";
   if (!url) return null;
-  const org = flags.org || process.env.CODEOTTER_ORG || saved?.org || null;
-  const token = (process.env.CODEOTTER_TOKEN || "").trim() || saved?.token || "";
+  const org = flags.org || mcpEnv("CODEOTTER_ORG") || saved?.org || null;
+  const token = mcpEnv("CODEOTTER_TOKEN") || saved?.token || "";
   return { endpoint: mcpEndpoint(url, org), token };
 }
 

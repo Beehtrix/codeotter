@@ -1,6 +1,6 @@
 {
   "name": "codeotter",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Dual-engine AI pull request review, calibrated quality & blast-radius scores, outside-caller impact tracing, and pre-merge safety gates.",
   "author": {
     "name": "CodeOtter",
@@ -12,7 +12,6 @@
   "keywords": ["code-review", "pull-request", "blast-radius", "merge-gates", "mcp", "security"],
   "skills": "./skills/",
   "commands": "./commands/",
-  "agents": "./agents/",
   "hooks": "./hooks/hooks.json",
   "mcpServers": "./.mcp.json"
 }
