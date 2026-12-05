@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.1 (2026-12-05)
 
 - **npm package.** `npx codeotter` and `npm install -g codeotter` (Node 22.18 or newer) run the same CLI as `node tui/codeotter.ts` from a clone, with no build step. The package ships the launcher `bin/codeotter.mjs`, `core/` and `tui/` only. Node refuses to strip types from files under `node_modules`, so the launcher strips the package's own `.ts` files as it loads them.
 - **Claude Code plugin install.** `claude plugin install codeotter@codeotter` failed with `agents: Invalid string: must end with ".md"`. `plugin.json` no longer sets `agents`; the `codeotter-reviewer` subagent still loads from the plugin's `agents/` folder. `claude plugin validate .` passes and now runs in CI.
