@@ -936,8 +936,8 @@ function bitbucketdc(id: string, f: AuthedConfig): Forge {
         query: `"${term.replace(/"/g, "")}" project:${key} repo:${slug}`, entities: { code: {} }, limits: { primary: Math.min(20, limit), secondary: 0 },
       } }).catch((e: unknown) => { if (statusOf(e) === 404) return undefined; throw e; });
       if (res === undefined) return null;
-      // hit lines are HTML: the match in <em>, entities escaped
-      const text = (s: string | undefined) => String(s || "").replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&#x27;/g, "'").replace(/&amp;/g, "&");
+      // hit lines are HTML-escaped text with the match wrapped in <em>: drop only those tags, then unescape
+      const text = (s: string | undefined) => String(s || "").replace(/<\/?em>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#0?39;|&#x27;/g, "'").replace(/&amp;/g, "&");
       return (Array.isArray(res?.code?.values) ? res.code.values : [])
         .filter((v) => !!v && (!v.repository || nativeOf(v.repository).toLowerCase() === native(repo).toLowerCase()))
         .slice(0, limit).map((v): CodeHit => {
