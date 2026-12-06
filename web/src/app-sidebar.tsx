@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChartColumn, ChevronRight, CircleArrowUp, ChevronsUpDown, FolderGit2, Users, House, LogIn, LogOut, Plus, Settings2 } from "lucide-react";
+import { ChartColumn, ChevronRight, CircleArrowUp, ChevronsUpDown, FolderGit2, Users, House, LogIn, LogOut, Plus, Settings2, Sparkles } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -300,6 +300,14 @@ export function AppSidebar({ repositoriesLoaded = true, repos, route, openCounts
               </SidebarMenuButton>
             </SidebarMenuItem>
           )}
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild tooltip="What's new" className="text-muted-foreground">
+              <a href="https://codeotter.io/releases/?utm_source=app&utm_medium=sidebar" target="_blank" rel="noreferrer">
+                <Sparkles />
+                <span>What&apos;s new</span>
+              </a>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
         </SidebarMenu>
         <NavUser user={user} signInAvailable={signInAvailable} onLogin={handleLogin} onLogout={onLogout} />
       </SidebarFooter>

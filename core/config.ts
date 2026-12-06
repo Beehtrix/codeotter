@@ -61,7 +61,7 @@ export function availableUpdate(): { version: string; url: string } | null {
       .then((r) => (r.ok ? (r.json() as Promise<{ tag_name?: unknown }>) : null))
       .then((j) => {
         const v = String(j?.tag_name || "").replace(/^v/, "");
-        if (/^\d+\.\d+\.\d+$/.test(v)) Object.assign(release, { version: v, url: `https://github.com/dharmeshgurnani/CodeOtter/releases/tag/v${v}` });
+        if (/^\d+\.\d+\.\d+$/.test(v)) Object.assign(release, { version: v, url: "https://codeotter.io/releases/?utm_source=app&utm_medium=update-notice" });
       })
       .catch(() => {});
   }
