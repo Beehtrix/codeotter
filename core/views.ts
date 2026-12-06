@@ -224,7 +224,7 @@ export async function homeData(org = "", g: Viewer = { role: "owner" }): Promise
         { label: "Git providers", hint: "GitHub, GitLab, Bitbucket, Azure DevOps, Forgejo and Gitea", path: "/settings/git" },
         { label: "Auth providers", hint: "Sign-in with GitHub, GitLab, Bitbucket, Microsoft, Forgejo and Gitea", path: "/settings/oauth" },
       ] : []),
-      { label: "Documentation", hint: "docs.codeotter.io", href: "https://docs.codeotter.io/docs" },
+      { label: "Documentation", hint: "docs.codeotter.io", href: "https://docs.codeotter.io/docs?utm_source=app&utm_medium=home" },
     ] },
   ];
   return { sections };

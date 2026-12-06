@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Links to codeotter.io.** The update notice, the new **What's new** item in the sidebar footer and the Documentation links (header, home, sign-in page) open codeotter.io and docs.codeotter.io pages tagged `utm_source=app`. They are plain links: the app makes no new request and sends nothing, and the release check is unchanged (still turned off by `CODEOTTER_UPDATE_CHECK=0`).
+
 ## 0.11.1 (2026-12-05)
 
 - **npm package.** `npx codeotter` and `npm install -g codeotter` (Node 22.18 or newer) run the same CLI as `node tui/codeotter.ts` from a clone, with no build step. The package ships the launcher `bin/codeotter.mjs`, `core/` and `tui/` only. Node refuses to strip types from files under `node_modules`, so the launcher strips the package's own `.ts` files as it loads them. Installed from npm, CodeOtter keeps its data and its `.env` in `~/.codeotter` (or in `CODEOTTER_HOME` when set), never in the package folder, which npx replaces on update.

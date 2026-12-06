@@ -1,0 +1,36 @@
+# Appends one line to the notes of every published release: the upgrade steps and the releases page.
+# Runs only `gh` against the release itself: no checkout, no third-party action. Idempotent.
+name: Release notes footer
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  footer:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Append the upgrade and releases links once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          body="$(gh release view "$TAG" --json body --jq .body)"
+          if grep -q 'utm_source=release' <<<"$body"; then
+            echo "Footer already present on $TAG"
+            exit 0
+          fi
+          footer='Upgrade steps: [docs.codeotter.io](https://docs.codeotter.io/docs/docker-quickstart?utm_source=release&utm_medium=github-release#updates-and-rollback) · Every release: [codeotter.io/releases](https://codeotter.io/releases/?utm_source=release&utm_medium=github-release)'
+          {
+            if [ -n "$body" ]; then printf '%s\n\n' "$body"; fi
+            printf '%s\n' "$footer"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"

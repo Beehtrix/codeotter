@@ -10,8 +10,8 @@
 
 <p>
   <a href="#-deploy-in-one-click"><strong>Deploy</strong></a> &middot;
-  <a href="https://codeotter.io"><strong>Website</strong></a> &middot;
-  <a href="https://docs.codeotter.io/docs"><strong>Docs</strong></a> &middot;
+  <a href="https://codeotter.io?utm_source=github&utm_medium=readme"><strong>Website</strong></a> &middot;
+  <a href="https://docs.codeotter.io/docs?utm_source=github&utm_medium=readme"><strong>Docs</strong></a> &middot;
   <a href="#-features"><strong>Features</strong></a> &middot;
   <a href="#-why-codeotter"><strong>Why CodeOtter</strong></a> &middot;
   <a href="#-sponsors"><strong>Sponsors</strong></a>
@@ -22,8 +22,8 @@
   <a href="https://github.com/dharmeshgurnani/CodeOtter/actions/workflows/ci.yml"><img src="https://github.com/dharmeshgurnani/CodeOtter/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-c2410c.svg" alt="AGPL-3.0" /></a>
   <a href="https://www.bestpractices.dev/projects/16972"><img src="https://www.bestpractices.dev/projects/16972/badge" alt="OpenSSF Best Practices" /></a>
-  <a href="https://docs.codeotter.io/docs/security"><img src="https://img.shields.io/badge/Privacy-Zero_Telemetry-15803d.svg" alt="Zero Telemetry" /></a>
-  <a href="https://docs.codeotter.io/docs/local-gguf-sidecar"><img src="https://img.shields.io/badge/Models-Local_GGUF_%7C_BYOK-b45309.svg" alt="Local or BYOK" /></a>
+  <a href="https://docs.codeotter.io/docs/security?utm_source=github&utm_medium=readme"><img src="https://img.shields.io/badge/Privacy-Zero_Telemetry-15803d.svg" alt="Zero Telemetry" /></a>
+  <a href="https://docs.codeotter.io/docs/local-gguf-sidecar?utm_source=github&utm_medium=readme"><img src="https://img.shields.io/badge/Models-Local_GGUF_%7C_BYOK-b45309.svg" alt="Local or BYOK" /></a>
   <a href="package.json"><img src="https://img.shields.io/badge/Node-%3E%3D22-111111.svg" alt="Node Version" /></a>
 </p>
 
@@ -61,7 +61,7 @@ cd CodeOtter
 pnpm dev      # http://localhost:5173 (or pnpm start for production on :4747)
 ```
 
-Full guides: **[Quickstart](https://docs.codeotter.io/docs/quickstart)** · **[Docker quickstart](https://docs.codeotter.io/docs/docker-quickstart)**.
+Full guides: **[Quickstart](https://docs.codeotter.io/docs/quickstart?utm_source=github&utm_medium=readme)** · **[Docker quickstart](https://docs.codeotter.io/docs/docker-quickstart?utm_source=github&utm_medium=readme)**.
 
 ---
 
@@ -90,7 +90,7 @@ Full guides: **[Quickstart](https://docs.codeotter.io/docs/quickstart)** · **[D
 
 Six 0–100 score gauges beside the streaming review, a blast-radius diagram and severity-ranked findings. Re-run scores or the review on its own with one click.
 
-[Review dashboard →](https://docs.codeotter.io/docs/review-features)
+[Review dashboard →](https://docs.codeotter.io/docs/review-features?utm_source=github&utm_medium=readme)
 
 </td>
 <td width="50%">
@@ -104,7 +104,7 @@ Six 0–100 score gauges beside the streaming review, a blast-radius diagram and
 
 A System 1 model answers 6 scored rubrics and 9 yes/no merge gates in one pass. Typed answers, not numbers guessed by a chat model.
 
-[Dual engine →](https://docs.codeotter.io/docs/dual-engine)
+[Dual engine →](https://docs.codeotter.io/docs/dual-engine?utm_source=github&utm_medium=readme)
 
 </td>
 <td width="50%">
@@ -118,7 +118,7 @@ A System 1 model answers 6 scored rubrics and 9 yes/no merge gates in one pass. 
 
 Download open-weight GGUF and CodeT5 models from Hugging Face in one click. CodeOtter runs the sidecars and picks up your GPU.
 
-[Offline mode →](https://docs.codeotter.io/docs/local-gguf-sidecar)
+[Offline mode →](https://docs.codeotter.io/docs/local-gguf-sidecar?utm_source=github&utm_medium=readme)
 
 </td>
 <td width="50%">
@@ -132,7 +132,7 @@ Download open-weight GGUF and CodeT5 models from Hugging Face in one click. Code
 
 Reviews follow your `AGENTS.md` / `CLAUDE.md` and post committable fixes inline. Works with GitHub, Bitbucket, Azure DevOps, Forgejo and Gitea.
 
-[Review features →](https://docs.codeotter.io/docs/review-features)
+[Review features →](https://docs.codeotter.io/docs/review-features?utm_source=github&utm_medium=readme)
 
 </td>
 <td width="50%">
@@ -142,13 +142,13 @@ Reviews follow your `AGENTS.md` / `CLAUDE.md` and post committable fixes inline.
 </table>
 
 **Also included:**
-[PR commands](https://docs.codeotter.io/docs/review-features) (`/review` `/describe` `/improve` `/ask` `/docs` `/changelog`) ·
-[incremental reviews and team learnings](https://docs.codeotter.io/docs/review-features) ·
-[webhooks from your own GitHub App](https://docs.codeotter.io/docs/review-features) ·
-[CLI, terminal UI and MCP server](https://docs.codeotter.io/docs/cli) ·
-[fast triage in CI](https://docs.codeotter.io/docs/ci-triage) ·
-[accounts, roles and invites](https://docs.codeotter.io/docs/accounts-and-roles) ·
-[zero telemetry](https://docs.codeotter.io/docs/security)
+[PR commands](https://docs.codeotter.io/docs/review-features?utm_source=github&utm_medium=readme) (`/review` `/describe` `/improve` `/ask` `/docs` `/changelog`) ·
+[incremental reviews and team learnings](https://docs.codeotter.io/docs/review-features?utm_source=github&utm_medium=readme) ·
+[webhooks from your own GitHub App](https://docs.codeotter.io/docs/review-features?utm_source=github&utm_medium=readme) ·
+[CLI, terminal UI and MCP server](https://docs.codeotter.io/docs/cli?utm_source=github&utm_medium=readme) ·
+[fast triage in CI](https://docs.codeotter.io/docs/ci-triage?utm_source=github&utm_medium=readme) ·
+[accounts, roles and invites](https://docs.codeotter.io/docs/accounts-and-roles?utm_source=github&utm_medium=readme) ·
+[zero telemetry](https://docs.codeotter.io/docs/security?utm_source=github&utm_medium=readme)
 
 ---
 
@@ -177,17 +177,17 @@ Works with **any local open-weight model or hosted API** — mix and match Syste
 
 ## 📚 Documentation
 
-All documentation lives at **[docs.codeotter.io](https://docs.codeotter.io/docs)** ([source](https://github.com/dharmeshgurnani/codeotter-docs)).
+All documentation lives at **[docs.codeotter.io](https://docs.codeotter.io/docs?utm_source=github&utm_medium=readme)** ([source](https://github.com/dharmeshgurnani/codeotter-docs)).
 
 | Topic | Guide |
 | :--- | :--- |
-| Run locally | [Quickstart](https://docs.codeotter.io/docs/quickstart) |
-| Deploy | [Docker quickstart](https://docs.codeotter.io/docs/docker-quickstart) · [Accounts and roles](https://docs.codeotter.io/docs/accounts-and-roles) |
-| Models | [BYOK provider config](https://docs.codeotter.io/docs/byok-config) · [Local GGUF & sidecars (100% offline)](https://docs.codeotter.io/docs/local-gguf-sidecar) |
-| Git providers | [Bitbucket](https://docs.codeotter.io/docs/bitbucket) · [Azure DevOps](https://docs.codeotter.io/docs/azure-devops) · [Forgejo](https://docs.codeotter.io/docs/forgejo) · [Gitea](https://docs.codeotter.io/docs/gitea) |
-| Reviews | [Dual engine](https://docs.codeotter.io/docs/dual-engine) · [Review features](https://docs.codeotter.io/docs/review-features) · [`AGENTS.md` / `CLAUDE.md`](https://docs.codeotter.io/docs/repository-guidelines) · [Fast triage in CI](https://docs.codeotter.io/docs/ci-triage) |
-| Terminal | [CLI, TUI & MCP server](https://docs.codeotter.io/docs/cli) |
-| Reference | [Security & privacy](https://docs.codeotter.io/docs/security) · [Development & integration tests](https://docs.codeotter.io/docs/development) |
+| Run locally | [Quickstart](https://docs.codeotter.io/docs/quickstart?utm_source=github&utm_medium=readme) |
+| Deploy | [Docker quickstart](https://docs.codeotter.io/docs/docker-quickstart?utm_source=github&utm_medium=readme) · [Accounts and roles](https://docs.codeotter.io/docs/accounts-and-roles?utm_source=github&utm_medium=readme) |
+| Models | [BYOK provider config](https://docs.codeotter.io/docs/byok-config?utm_source=github&utm_medium=readme) · [Local GGUF & sidecars (100% offline)](https://docs.codeotter.io/docs/local-gguf-sidecar?utm_source=github&utm_medium=readme) |
+| Git providers | [Bitbucket](https://docs.codeotter.io/docs/bitbucket?utm_source=github&utm_medium=readme) · [Azure DevOps](https://docs.codeotter.io/docs/azure-devops?utm_source=github&utm_medium=readme) · [Forgejo](https://docs.codeotter.io/docs/forgejo?utm_source=github&utm_medium=readme) · [Gitea](https://docs.codeotter.io/docs/gitea?utm_source=github&utm_medium=readme) |
+| Reviews | [Dual engine](https://docs.codeotter.io/docs/dual-engine?utm_source=github&utm_medium=readme) · [Review features](https://docs.codeotter.io/docs/review-features?utm_source=github&utm_medium=readme) · [`AGENTS.md` / `CLAUDE.md`](https://docs.codeotter.io/docs/repository-guidelines?utm_source=github&utm_medium=readme) · [Fast triage in CI](https://docs.codeotter.io/docs/ci-triage?utm_source=github&utm_medium=readme) |
+| Terminal | [CLI, TUI & MCP server](https://docs.codeotter.io/docs/cli?utm_source=github&utm_medium=readme) |
+| Reference | [Security & privacy](https://docs.codeotter.io/docs/security?utm_source=github&utm_medium=readme) · [Development & integration tests](https://docs.codeotter.io/docs/development?utm_source=github&utm_medium=readme) |
 
 ---
 
@@ -218,7 +218,7 @@ CodeOtter is free to self-host with no paid tier. Sponsorship pays for maintaine
 | | What you get |
 | :--- | :--- |
 | **Individual** | Name in the release notes |
-| **Company** | Logo and link here and on [codeotter.io](https://codeotter.io) |
+| **Company** | Logo and link here and on [codeotter.io](https://codeotter.io?utm_source=github&utm_medium=readme) |
 | **AI and infrastructure partners** | Model or compute credits; listed as a supported provider or deploy target |
 
 Company and partner sponsorship: **sponsors@codeotter.io**.
