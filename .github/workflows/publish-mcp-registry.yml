@@ -1,0 +1,55 @@
+# Publishes server.json to the official MCP Registry (registry.modelcontextprotocol.io), which PulseMCP and
+# other MCP directories ingest from. Runs on a release tag and by hand (Actions > Run workflow, branch main).
+#
+# Auth is GitHub OIDC (`mcp-publisher login github-oidc`): no token or secret is stored. The registry maps
+# this repository's owner to the io.github.dharmeshgurnani/* namespace, so the job needs `id-token: write`
+# and nothing beyond reading the repo. It runs no code from the repository: only a pinned, checksum-verified
+# `mcp-publisher` binary reads server.json.
+#
+# Before a release: bump `version` in server.json (top level and packages[0]) together with package.json.
+# The registry rejects a version it already has and checks that the npm package exists, so publish the npm
+# package first; if this run fails because the package was not on npm yet, re-run it afterwards.
+#
+# To upgrade mcp-publisher: take a release from github.com/modelcontextprotocol/registry/releases, check its
+# Sigstore bundle with `cosign verify-blob` (identity
+# https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/<tag>, issuer
+# https://token.actions.githubusercontent.com), then change MCP_PUBLISHER_VERSION and MCP_PUBLISHER_SHA256
+# below (the sha256 of mcp-publisher_linux_amd64.tar.gz).
+name: Publish to MCP Registry
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  publish:
+    # Registry versions are immutable, so publish only from main or a release tag.
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Install mcp-publisher (pinned, checksum-verified)
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.23
+          MCP_PUBLISHER_SHA256: d338561760933e87af6dfce4673b0b9e76d2bb7b954f8d090a9285a77a2d449c
+        run: |
+          set -euo pipefail
+          asset=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$asset" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/${asset}"
+          echo "${MCP_PUBLISHER_SHA256}  ${RUNNER_TEMP}/${asset}" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP/bin" mcp-publisher
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Log in with the GitHub OIDC token
+        run: mcp-publisher login github-oidc
+      - name: Publish server.json
+        run: mcp-publisher publish

@@ -271,6 +271,7 @@ test("MCP protocol, Streamable HTTP route, and Claude/Codex plugin manifests", a
     const readJson = (rel: string) => JSON.parse(readFileSync(join(ROOT, rel), "utf8")) as Rec;
     const serverJson = readJson("server.json");
     assert.equal(serverJson.name, "io.github.dharmeshgurnani/codeotter");
+    assert.ok((serverJson.description as string).length <= 100, "server.json description is at most 100 characters (the MCP Registry limit)");
     assert.ok(Array.isArray(serverJson.packages) && serverJson.packages.length > 0);
 
     // The registry reads `mcpName` from the published npm tarball to verify ownership, needs the npm package at the

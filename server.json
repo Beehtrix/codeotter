@@ -2,9 +2,9 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.dharmeshgurnani/codeotter",
   "title": "CodeOtter",
-  "description": "Dual-engine AI pull request review, calibrated quality & blast-radius scoring, outside-caller tracing, and pre-merge safety gates.",
+  "description": "AI pull request review: quality and blast-radius scores, outside-caller tracing, merge gates.",
   "version": "0.11.1",
-  "websiteUrl": "https://codeotter.io",
+  "websiteUrl": "https://codeotter.io/?utm_source=mcp-registry&utm_medium=directory&utm_campaign=channel-pilot",
   "repository": {
     "url": "https://github.com/dharmeshgurnani/CodeOtter",
     "source": "github"
