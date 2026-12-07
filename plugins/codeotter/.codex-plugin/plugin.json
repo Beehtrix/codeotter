@@ -1,7 +1,7 @@
 {
   "name": "codeotter",
   "version": "0.11.1",
-  "description": "Dual-engine AI pull request review, calibrated quality & blast-radius scores, outside-caller impact tracing, and pre-merge safety gates.",
+  "description": "AI pull request review: quality and blast-radius scores, outside-caller tracing, merge gates.",
   "author": {
     "name": "CodeOtter",
     "url": "https://codeotter.io"

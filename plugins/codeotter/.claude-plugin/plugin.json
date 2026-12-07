@@ -1,17 +1,37 @@
 {
   "name": "codeotter",
   "version": "0.11.1",
-  "description": "Dual-engine AI pull request review, calibrated quality & blast-radius scores, outside-caller impact tracing, and pre-merge safety gates.",
+  "description": "AI pull request review: quality and blast-radius scores, outside-caller tracing, merge gates.",
   "author": {
     "name": "CodeOtter",
     "url": "https://codeotter.io"
   },
-  "homepage": "https://codeotter.io",
+  "homepage": "https://codeotter.io/?utm_source=claude-directory&utm_medium=directory&utm_campaign=channel-pilot",
   "repository": "https://github.com/dharmeshgurnani/CodeOtter",
   "license": "AGPL-3.0-only",
   "keywords": ["code-review", "pull-request", "blast-radius", "merge-gates", "mcp", "security"],
   "skills": "./skills/",
   "commands": "./commands/",
-  "hooks": "./hooks/hooks.json",
-  "mcpServers": "./.mcp.json"
+  "mcpServers": "./.mcp.json",
+  "userConfig": {
+    "CODEOTTER_URL": {
+      "type": "string",
+      "title": "CodeOtter server URL",
+      "description": "Address of your CodeOtter server, for example https://codeotter.example.com. Empty means local mode (or the connection saved by `codeotter connect`).",
+      "required": false
+    },
+    "CODEOTTER_ORG": {
+      "type": "string",
+      "title": "Organization",
+      "description": "Organization on that server, for example acme. Empty means none (or the one saved by `codeotter connect`). Used only with a server URL.",
+      "required": false
+    },
+    "CODEOTTER_TOKEN": {
+      "type": "string",
+      "title": "MCP access token",
+      "description": "MCP access token from your CodeOtter server (Settings / MCP connections). Empty means no token (or the one saved by `codeotter connect`). Used only with a server URL.",
+      "required": false,
+      "sensitive": true
+    }
+  }
 }

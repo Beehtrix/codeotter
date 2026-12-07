@@ -1,6 +1,5 @@
 // MCP protocol (core/mcp.ts), Streamable HTTP (/mcp) auth/Origin/role/org guards, and Claude Code + Codex plugin manifests.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -299,14 +298,18 @@ test("MCP protocol, Streamable HTTP route, and Claude/Codex plugin manifests", a
     const codexPlugin = readJson("plugins/codeotter/.codex-plugin/plugin.json");
     assert.equal(claudePlugin.name, "codeotter");
     assert.equal(codexPlugin.name, "codeotter");
-    // Claude Code passes a bare ${NAME} through literally when the variable is unset, so every value needs a :- default.
+    // Claude Code passes a bare ${NAME} through literally when the variable is unset: env values come from userConfig, as ${user_config.KEY}.
     const mcpEnvMap = (readJson("plugins/codeotter/.mcp.json").mcpServers as Record<string, { env: Record<string, string> }>).codeotter.env;
-    for (const [name, value] of Object.entries(mcpEnvMap)) assert.doesNotMatch(value, /\$\{[A-Z0-9_]+\}/, `.mcp.json ${name} has a :- default`);
+    for (const [name, value] of Object.entries(mcpEnvMap)) assert.doesNotMatch(value, /\$\{[A-Z0-9_]+\}/, `.mcp.json ${name} is not a bare \${NAME}`);
+
+    // The plugin ships no hook. Claude Code loads hooks/hooks.json by default, so the file must be gone, not only unlisted.
+    for (const rel of ["plugins/codeotter/hooks/hooks.json", "plugins/codeotter/scripts/pre-pr-gate.mjs"]) {
+      assert.ok(!existsSync(join(ROOT, rel)), `plugin ships no hook file: ${rel}`);
+    }
+    assert.ok(!("hooks" in claudePlugin), "plugin.json declares no hooks");
 
     for (const rel of [
       "plugins/codeotter/.mcp.json",
-      "plugins/codeotter/hooks/hooks.json",
-      "plugins/codeotter/scripts/pre-pr-gate.mjs",
       "plugins/codeotter/agents/codeotter-reviewer.md",
       "plugins/codeotter/commands/review.md",
       "plugins/codeotter/commands/gates.md",
@@ -323,17 +326,6 @@ test("MCP protocol, Streamable HTTP route, and Claude/Codex plugin manifests", a
       const md = readFileSync(join(ROOT, `plugins/codeotter/skills/${skill}/SKILL.md`), "utf8");
       assert.match(md, new RegExp(`^---\\nname: ${skill}\\ndescription:`));
     }
-
-    // Opt-in hook script is a fast no-op when CODEOTTER_GATE_ON_PR is unset.
-    const env = { ...process.env };
-    delete env.CODEOTTER_GATE_ON_PR;
-    const hook = spawnSync(process.execPath, [join(ROOT, "plugins/codeotter/scripts/pre-pr-gate.mjs")], {
-      input: JSON.stringify({ tool_input: { command: "gh pr create --title test" } }),
-      encoding: "utf8",
-      env,
-      timeout: 5000,
-    });
-    assert.equal(hook.status, 0);
   }
-  ctx.diagnostic("server.json, Claude Code & Codex plugin manifests, skills, commands, agent, and opt-in hook verified");
+  ctx.diagnostic("server.json, Claude Code & Codex plugin manifests, skills, commands, and agent verified; no hook shipped");
 });
