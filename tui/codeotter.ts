@@ -14,7 +14,8 @@ import { clearConnection, clientCommands, connectionFile, maskToken, probeConnec
 export type DiffFile = { path: string; additions: number; deletions: number };
 export type DiffOptions = { staged?: boolean; base?: string | null; files?: readonly string[] | null };
 export type ModelFlags = { provider?: string | null; model?: string | null; baseUrl?: string | null; key?: string | null };
-export type ModelConfig = { provider: string; baseUrl: string; apiKey: string; model: string };
+// keyEnv: the variable this provider's key is read from, so core can name it when the key is missing. None for ollama and custom.
+export type ModelConfig = { provider: string; baseUrl: string; apiKey: string; model: string; keyEnv?: string };
 export type ReviewOptions = ModelFlags & { files?: DiffFile[]; title?: string; body?: string; guide?: string | null; signal?: AbortSignal | null };
 export type OutsideCaller = { file: string; line: string; symbol: string; code: string };
 export type OutsideImpact = { outsideCallers: number; uniqueFiles: number; callers: OutsideCaller[] };
@@ -256,40 +257,48 @@ function resolveModelConfig(flags: ModelFlags = {}): ModelConfig {
   let baseUrl = flags.baseUrl || "";
   let apiKey = flags.key || "";
   let model = flags.model || "";
+  let keyEnv: string | undefined;
 
   switch (provider) {
     case "anthropic":
       baseUrl = baseUrl || "https://api.anthropic.com";
+      keyEnv = "ANTHROPIC_API_KEY";
       apiKey = apiKey || process.env.ANTHROPIC_API_KEY || "";
       model = model || "claude-sonnet-5-5";
       break;
     case "openai":
       baseUrl = baseUrl || "https://api.openai.com/v1";
+      keyEnv = "OPENAI_API_KEY";
       apiKey = apiKey || process.env.OPENAI_API_KEY || "";
       model = model || "gpt-6.2-sol";
       break;
     case "gemini":
       baseUrl = baseUrl || "https://generativelanguage.googleapis.com/v1beta/openai";
+      keyEnv = "GEMINI_API_KEY";
       apiKey = apiKey || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
       model = model || "gemini-2.5-flash";
       break;
     case "openrouter":
       baseUrl = baseUrl || "https://openrouter.ai/api/v1";
+      keyEnv = "OPENROUTER_API_KEY";
       apiKey = apiKey || process.env.OPENROUTER_API_KEY || "";
       model = model || "anthropic/claude-sonnet-5";
       break;
     case "minimax":
       baseUrl = baseUrl || "https://api.minimax.io/v1";
+      keyEnv = "MINIMAX_API_KEY";
       apiKey = apiKey || process.env.MINIMAX_API_KEY || "";
       model = model || "MiniMax-M2.5";
       break;
     case "groq":
       baseUrl = baseUrl || "https://api.groq.com/openai/v1";
+      keyEnv = "GROQ_API_KEY";
       apiKey = apiKey || process.env.GROQ_API_KEY || "";
       model = model || "llama-3.3-70b-versatile";
       break;
     case "deepseek":
       baseUrl = baseUrl || "https://api.deepseek.com/v1";
+      keyEnv = "DEEPSEEK_API_KEY";
       apiKey = apiKey || process.env.DEEPSEEK_API_KEY || "";
       model = model || "deepseek-chat";
       break;
@@ -305,7 +314,7 @@ function resolveModelConfig(flags: ModelFlags = {}): ModelConfig {
       break;
   }
 
-  return { provider, baseUrl, apiKey, model };
+  return { provider, baseUrl, apiKey, model, ...(keyEnv ? { keyEnv } : {}) };
 }
 
 async function requestLlm(prompt: string, config: ModelConfig, signal?: AbortSignal | null): Promise<string> {
