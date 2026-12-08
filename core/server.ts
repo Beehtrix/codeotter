@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
-import { forgeOrigin, FORGES, IS_SERVER, OWNER_RE, PORT, REPO, ROOT } from "./config.ts";
+import { defaultRepo, forgeOrigin, FORGES, IS_SERVER, OWNER_RE, PORT, ROOT } from "./config.ts";
 import { PROVIDERS } from "./providers.ts";
 import { stopSidecars } from "./local-models.ts";
 import { PB_URL, store } from "./store.ts";
@@ -149,7 +149,7 @@ export async function repositoryDiff(repo: string, pr: string) {
 if (IS_SERVER) {
   await initializeCore();
   const server = serve({ fetch: app.fetch, port: Number(PORT) }, async () => {
-    console.log(`CodeOtter on http://localhost:${PORT} (repo ${REPO || "none"}, model ${(await llmConfig()).model}, store ${PB_URL ? `PocketBase ${PB_URL}` : "scores/"})`);
+    console.log(`CodeOtter on http://localhost:${PORT} (repo ${defaultRepo() || "none"}, model ${(await llmConfig()).model}, store ${PB_URL ? `PocketBase ${PB_URL}` : "scores/"})`);
     syncForwarders().catch((e) => console.warn(`[forwarder] ${e.message}`));
     redeliverGitHubFailures().catch((e) => console.warn(`[webhook github] redelivery: ${e.message}`));
   });
