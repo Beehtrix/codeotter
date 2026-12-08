@@ -93,7 +93,8 @@ Local (Node 22.18+ and pnpm; for GitHub repositories, `gh auth status`):
 ```bash
 git clone https://github.com/dharmeshgurnani/CodeOtter.git
 cd CodeOtter
-pnpm dev      # http://localhost:5173 (or pnpm start for production on :4747)
+pnpm install
+pnpm dev      # http://localhost:3000 (or pnpm build && pnpm start for production on :4747)
 ```
 
 Full guides: **[Quickstart](https://docs.codeotter.io/docs/quickstart?utm_source=github&utm_medium=readme)** · **[Docker quickstart](https://docs.codeotter.io/docs/docker-quickstart?utm_source=github&utm_medium=readme)**.
