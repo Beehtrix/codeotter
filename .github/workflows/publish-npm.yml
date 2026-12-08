@@ -1,0 +1,106 @@
+# Publishes the `codeotter` npm package on a release tag and by hand. It uses npm trusted publishing: the job
+# proves its identity to npm with a GitHub OIDC token, so no NPM_TOKEN or other secret is stored anywhere, and
+# npm attaches a provenance attestation to the release. Docs: https://docs.npmjs.com/trusted-publishers
+#
+# To release: bump `version` in package.json (the other manifests carry the same number), merge, then push the
+# tag v<version>. release-image.yml and publish-mcp-registry.yml run on the same tag. A version that is already
+# on npm is skipped, so a failed run can simply be retried: Actions > Run workflow, with the v* tag as the ref.
+#
+# The package has no build step: it is the tagged files listed in package.json `files`. Two jobs keep the OIDC
+# token away from this repository's code and dependencies. `verify` has read-only permissions: it checks the tag
+# against package.json and runs `npm run test:pack` (pack, install the tarball, run the launcher). `publish`
+# holds `id-token: write` and only runs `npm publish --ignore-scripts`.
+#
+# One-time setup on npmjs.com: package `codeotter` > Settings > Trusted Publisher > GitHub Actions. Every field
+# is case-sensitive and must be exact:
+#   Organization or user  dharmeshgurnani
+#   Repository            codeotter   (GitHub's spelling; package.json `repository.url` must spell it the same way)
+#   Workflow filename     publish-npm.yml
+#   Environment name      leave empty
+# Also allow `npm publish` under Allowed actions: a new configuration is set to `npm stage publish`, which holds
+# every release until a maintainer approves it with 2FA, so a tag would not publish by itself. A new
+# configuration expires unless it completes a publish within 2 days, so add it shortly before tagging. npm does
+# not validate it when it is saved: a wrong value shows up as a failed publish.
+name: Publish npm
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      dist_tag: ${{ steps.release.outputs.dist_tag }}
+      publish: ${{ steps.release.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: The tag is package.json's version, and npm does not have it yet
+        id: release
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version package.json)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::package.json version '$version' is not X.Y.Z or X.Y.Z-prerelease"
+            exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "::error::Run this workflow on a v* tag, not on $GITHUB_REF"
+            exit 1
+          fi
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version (expected v$version)"
+            exit 1
+          fi
+          # A prerelease must not become `latest`, and npm refuses to publish one without an explicit --tag.
+          if [[ "$version" == *-* ]]; then dist_tag=next; else dist_tag=latest; fi
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/codeotter/$version")
+          case "$status" in
+            200) publish=false; echo "codeotter@$version is already on npm: nothing to publish" ;;
+            404) publish=true ;;
+            *) echo "::error::The npm registry answered HTTP $status for codeotter@$version"; exit 1 ;;
+          esac
+          { echo "version=$version"; echo "dist_tag=$dist_tag"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+      - if: steps.release.outputs.publish == 'true'
+        uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Pack, install the tarball and run it
+        if: steps.release.outputs.publish == 'true'
+        run: npm run test:pack
+
+  publish:
+    needs: verify
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Trusted publishing needs npm 11.5.1 or newer
+        run: |
+          set -euo pipefail
+          have=$(npm --version)
+          if [ "$(printf '%s\n' 11.5.1 "$have" | sort -V | head -n1)" != 11.5.1 ]; then
+            echo "::error::npm $have is older than 11.5.1, which trusted publishing needs"
+            exit 1
+          fi
+          echo "npm $have on node $(node --version)"
+      - name: Publish codeotter@${{ needs.verify.outputs.version }} with provenance
+        run: npm publish --ignore-scripts --provenance --tag "$DIST_TAG"
+        env:
+          DIST_TAG: ${{ needs.verify.outputs.dist_tag }}
