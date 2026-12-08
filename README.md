@@ -6,7 +6,7 @@
 
 ### Self-hosted AI code review that scores every pull request.
 
-**6 calibrated 0–100 scores · 9 yes/no merge gates · 100% offline or bring your own keys · $0 per seat**
+**6 scores from 0 to 100 · 9 yes/no merge gates · local models or bring your own keys · $0 per seat**
 
 <p>
   <a href="#-deploy-in-one-click"><strong>Deploy</strong></a> &middot;
@@ -18,7 +18,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/dharmeshgurnani/CodeOtter/stargazers"><img src="https://img.shields.io/github/stars/dharmeshgurnani/CodeOtter?style=social" alt="GitHub Stars" /></a>
+  <a href="https://github.com/dharmeshgurnani/CodeOtter"><img src="https://img.shields.io/github/stars/dharmeshgurnani/CodeOtter?style=social" alt="GitHub Stars" /></a>
   <a href="https://www.npmjs.com/package/codeotter"><img src="https://img.shields.io/npm/v/codeotter?color=c2410c" alt="npm version" /></a>
   <a href="https://www.npmjs.com/package/codeotter"><img src="https://img.shields.io/npm/dw/codeotter?color=c2410c" alt="npm downloads per week" /></a>
   <a href="https://github.com/dharmeshgurnani/CodeOtter/actions/workflows/ci.yml"><img src="https://github.com/dharmeshgurnani/CodeOtter/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -82,10 +82,10 @@ CodeOtter's MCP server is also listed on [Glama](https://glama.ai/mcp/servers/dh
   <a href="https://railway.com/deploy/codeotter"><img src="https://railway.com/button.svg" alt="Deploy on Railway" height="32" /></a>
 </p>
 
-Any Linux server (Docker):
+Any Linux server (Docker). The installer needs root; in a root shell without sudo, end the line with `| bash` instead:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dharmeshgurnani/CodeOtter/main/bin/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/dharmeshgurnani/CodeOtter/main/bin/install.sh | sudo bash
 ```
 
 Local (Node 22.18+ and pnpm; for GitHub repositories, `gh auth status`):
@@ -106,9 +106,9 @@ Full guides: **[Quickstart](https://docs.codeotter.io/docs/quickstart?utm_source
 | :--- | :--- | :--- |
 | Price | $24–$30 per developer per month | **$0, free to self-host** |
 | Where your code goes | Vendor cloud | **Your server; never leaves it with local models** |
-| Air-gapped / offline | No | **Yes: llama.cpp, ggmlc and CodeT5 sidecars** |
+| Air-gapped / offline | No | **Yes, once the runtimes and models are on disk: llama.cpp, ggmlc and CodeT5 sidecars** |
 | Models | Vendor's choice | **Claude, OpenAI, MiniMax, OpenRouter or any local GGUF** |
-| Scores | Prose opinions | **6 calibrated 0–100 scores + 9 merge gates from a System 1 model** |
+| Scores | Prose opinions | **6 scores from 0 to 100 + 9 merge gates from a System 1 model** |
 | Git providers | Usually GitHub first | **GitHub, Forgejo, Gitea; Bitbucket Cloud & Data Center and Azure DevOps stub-tested, not yet run against live servers** |
 | Team conventions | Config files per vendor | **Your existing `AGENTS.md` / `CLAUDE.md`** |
 | Source | Closed | **Open source, AGPL-3.0** |
@@ -149,9 +149,11 @@ A System 1 model answers 6 scored rubrics and 9 yes/no merge gates in one pass. 
 <tr>
 <td width="50%" valign="middle">
 
-### 100% Offline Models
+### Offline Models
 
 Download open-weight GGUF and CodeT5 models from Hugging Face in one click. CodeOtter runs the sidecars and picks up your GPU.
+
+No telemetry. CodeOtter makes one optional request to GitHub Releases every 6 hours to check for updates; set `CODEOTTER_UPDATE_CHECK=0` to disable.
 
 [Offline mode →](https://docs.codeotter.io/docs/local-gguf-sidecar?utm_source=github&utm_medium=readme)
 
@@ -218,7 +220,7 @@ All documentation lives at **[docs.codeotter.io](https://docs.codeotter.io/docs?
 | :--- | :--- |
 | Run locally | [Quickstart](https://docs.codeotter.io/docs/quickstart?utm_source=github&utm_medium=readme) |
 | Deploy | [Docker quickstart](https://docs.codeotter.io/docs/docker-quickstart?utm_source=github&utm_medium=readme) · [Accounts and roles](https://docs.codeotter.io/docs/accounts-and-roles?utm_source=github&utm_medium=readme) |
-| Models | [BYOK provider config](https://docs.codeotter.io/docs/byok-config?utm_source=github&utm_medium=readme) · [Local GGUF & sidecars (100% offline)](https://docs.codeotter.io/docs/local-gguf-sidecar?utm_source=github&utm_medium=readme) |
+| Models | [BYOK provider config](https://docs.codeotter.io/docs/byok-config?utm_source=github&utm_medium=readme) · [Local GGUF & sidecars (offline)](https://docs.codeotter.io/docs/local-gguf-sidecar?utm_source=github&utm_medium=readme) |
 | Git providers | [Bitbucket](https://docs.codeotter.io/docs/bitbucket?utm_source=github&utm_medium=readme) · [Azure DevOps](https://docs.codeotter.io/docs/azure-devops?utm_source=github&utm_medium=readme) · [Forgejo](https://docs.codeotter.io/docs/forgejo?utm_source=github&utm_medium=readme) · [Gitea](https://docs.codeotter.io/docs/gitea?utm_source=github&utm_medium=readme) |
 | Reviews | [Dual engine](https://docs.codeotter.io/docs/dual-engine?utm_source=github&utm_medium=readme) · [Review features](https://docs.codeotter.io/docs/review-features?utm_source=github&utm_medium=readme) · [`AGENTS.md` / `CLAUDE.md`](https://docs.codeotter.io/docs/repository-guidelines?utm_source=github&utm_medium=readme) · [Fast triage in CI](https://docs.codeotter.io/docs/ci-triage?utm_source=github&utm_medium=readme) |
 | Terminal | [CLI, TUI & MCP server](https://docs.codeotter.io/docs/cli?utm_source=github&utm_medium=readme) |
