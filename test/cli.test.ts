@@ -56,6 +56,25 @@ try {
   // Argument validation: bad flags and unknown commands exit 2 before any git or model work runs.
   // `temp` is not a git repository, so a review that slipped past validation would fail with exit 1, not 2.
   const spawn = (args: string[], input = '') => spawnSync(process.execPath, [cli, ...args], { cwd: temp, env, encoding: 'utf8', input, timeout: 10000 });
+
+  // Colour follows FORCE_COLOR like Node's own: on even when stdout is a pipe (CI logs), off for 0.
+  // `review --diff` on an empty file prints the coloured "No changes detected" line and exits 0.
+  const emptyDiff = join(temp, 'empty.diff');
+  writeFileSync(emptyDiff, '');
+  const colourRun = (forceColor: string) => spawnSync(process.execPath, [cli, 'review', '--diff', emptyDiff], { cwd: temp, env: { ...env, FORCE_COLOR: forceColor }, encoding: 'utf8', timeout: 10000 });
+  const forced = colourRun('1');
+  assert.equal(forced.status, 0, forced.stderr);
+  assert.match(forced.stdout, /No changes detected/);
+  assert.match(forced.stdout, /\x1b\[/, 'FORCE_COLOR=1 keeps colour when stdout is not a terminal');
+  const disabled = colourRun('0');
+  assert.equal(disabled.status, 0, disabled.stderr);
+  assert.match(disabled.stdout, /No changes detected/);
+  assert.doesNotMatch(disabled.stdout, /\x1b\[/, 'FORCE_COLOR=0 turns colour off');
+  // `node --test` sets FORCE_COLOR=1 for each test file when its own output is coloured, so leave the inherited value out here.
+  const plainEnv: NodeJS.ProcessEnv = { ...env };
+  delete plainEnv.FORCE_COLOR;
+  const notForced = spawnSync(process.execPath, [cli, 'review', '--diff', emptyDiff], { cwd: temp, env: plainEnv, encoding: 'utf8', timeout: 10000 });
+  assert.doesNotMatch(notForced.stdout, /\x1b\[/, 'without FORCE_COLOR a pipe stays plain');
   const noValue = spawn(['--min-score']);
   assert.equal(noValue.status, 2, '--min-score without a value exits 2');
   assert.match(noValue.stderr, /Missing value for --min-score/);
@@ -107,8 +126,6 @@ try {
   ctx.diagnostic('CLI argument validation: missing/invalid flag values and unknown commands exit 2.');
 
   // `--json` is for scripts, so an empty diff is still one parseable JSON document and not the human line.
-  const emptyDiff = join(temp, 'empty.diff');
-  writeFileSync(emptyDiff, '');
   for (const command of ['review', 'ci']) {
     const emptyJson = spawn([command, '--json', '--diff', emptyDiff]);
     assert.equal(emptyJson.status, 0, `${command} --json on an empty diff exits 0: ${emptyJson.stderr}`);
