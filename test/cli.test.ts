@@ -106,6 +106,19 @@ try {
   assert.notEqual(tokenDash.status, 2, '--token - still reads the token from standard input');
   ctx.diagnostic('CLI argument validation: missing/invalid flag values and unknown commands exit 2.');
 
+  // `--json` is for scripts, so an empty diff is still one parseable JSON document and not the human line.
+  const emptyDiff = join(temp, 'empty.diff');
+  writeFileSync(emptyDiff, '');
+  for (const command of ['review', 'ci']) {
+    const emptyJson = spawn([command, '--json', '--diff', emptyDiff]);
+    assert.equal(emptyJson.status, 0, `${command} --json on an empty diff exits 0: ${emptyJson.stderr}`);
+    assert.deepEqual(JSON.parse(emptyJson.stdout), { empty: true, summary: 'No changes detected.' }, `${command} --json on an empty diff prints one JSON object`);
+  }
+  const emptyText = spawn(['review', '--diff', emptyDiff]);
+  assert.equal(emptyText.status, 0, `review on an empty diff exits 0: ${emptyText.stderr}`);
+  assert.match(emptyText.stdout, /No changes detected in diff/, 'without --json the human line is unchanged');
+  ctx.diagnostic('review/ci --json answer an empty diff with a JSON object; the text line is unchanged.');
+
   // MCP server hardening: malformed requests get JSON-RPC errors and the process keeps answering.
   const hostile = [
     'null',

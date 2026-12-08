@@ -900,6 +900,12 @@ async function main() {
     }
 
     if (!diff.trim()) {
+      // `--json` exists for scripts, so an empty diff still answers with one JSON document: the same two fields
+      // the MCP gate check returns for an empty diff. Without it the human line stays as it was.
+      if (flags.json) {
+        console.log(JSON.stringify({ empty: true, summary: "No changes detected." }));
+        return;
+      }
       console.log(`${c.yellow}No changes detected in diff.${c.reset} Try ${c.bold}codeotter --staged${c.reset} or ${c.bold}codeotter --base main${c.reset}`);
       return;
     }
