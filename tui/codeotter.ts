@@ -7,6 +7,7 @@ import { readFileSync, existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import readline from "node:readline";
 import { pathToFileURL } from "node:url";
+import { refusesTemperature } from "../core/sampling.ts";
 import { text, isSeverity } from "./review-output.ts";
 import { clearConnection, clientCommands, connectionFile, maskToken, probeConnection, readConnection, remoteTarget, saveConnection } from "./mcp-connection.ts";
 
@@ -260,12 +261,12 @@ function resolveModelConfig(flags: ModelFlags = {}): ModelConfig {
     case "anthropic":
       baseUrl = baseUrl || "https://api.anthropic.com";
       apiKey = apiKey || process.env.ANTHROPIC_API_KEY || "";
-      model = model || "claude-3-5-sonnet-latest";
+      model = model || "claude-sonnet-5-5";
       break;
     case "openai":
       baseUrl = baseUrl || "https://api.openai.com/v1";
       apiKey = apiKey || process.env.OPENAI_API_KEY || "";
-      model = model || "gpt-4o";
+      model = model || "gpt-6.2-sol";
       break;
     case "gemini":
       baseUrl = baseUrl || "https://generativelanguage.googleapis.com/v1beta/openai";
@@ -275,7 +276,7 @@ function resolveModelConfig(flags: ModelFlags = {}): ModelConfig {
     case "openrouter":
       baseUrl = baseUrl || "https://openrouter.ai/api/v1";
       apiKey = apiKey || process.env.OPENROUTER_API_KEY || "";
-      model = model || "anthropic/claude-3.5-sonnet";
+      model = model || "anthropic/claude-sonnet-5";
       break;
     case "minimax":
       baseUrl = baseUrl || "https://api.minimax.io/v1";
@@ -343,7 +344,8 @@ async function requestLlm(prompt: string, config: ModelConfig, signal?: AbortSig
       body: JSON.stringify({
         model,
         messages: [{ role: "user", content: prompt }],
-        temperature: 0.1,
+        // GPT-5 and later, o-series and Claude 5 ids answer HTTP 400 to a temperature, so they get none.
+        ...(refusesTemperature(model) ? {} : { temperature: 0.1 }),
       }),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180000)]) : AbortSignal.timeout(180000),
     });
@@ -693,7 +695,7 @@ ${c.bold}OPTIONS:${c.reset}
   -b, --base <branch> Review changes compared against base branch (e.g. main, master)
   --diff <file>       Read diff from file or standard input (-)
   --files <paths...>  Limit review to specific files
-  --model <name>      Override model (e.g. gpt-4o, claude-3-5-sonnet, qwen2.5-coder)
+  --model <name>      Override model (e.g. gpt-6.2-sol, claude-sonnet-5-5, qwen2.5-coder)
   --provider <name>   Override provider (anthropic, openai, gemini, ollama, groq, etc.)
   --base-url <url>    Override the model API endpoint
   --key <api-key>     Override the provider API key (or use its environment variable)

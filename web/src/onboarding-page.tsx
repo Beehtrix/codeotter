@@ -90,7 +90,7 @@ export function OnboardingPage({
   const [cloudS1Key, setCloudS1Key] = useState("");
   const [cloudS1Url, setCloudS1Url] = useState("");
   const [cloudLlmProvider, setCloudLlmProvider] = useState("anthropic");
-  const [cloudLlmModel, setCloudLlmModel] = useState("claude-3-5-sonnet-latest");
+  const [cloudLlmModel, setCloudLlmModel] = useState("claude-sonnet-5-5");
   const [cloudLlmKey, setCloudLlmKey] = useState("");
   const [cloudLlmUrl, setCloudLlmUrl] = useState("");
 
@@ -1080,7 +1080,7 @@ export function OnboardingPage({
                           type="text"
                           value={cloudLlmModel}
                           onChange={(e) => setCloudLlmModel(e.target.value)}
-                          placeholder="claude-3-5-sonnet-latest"
+                          placeholder="claude-sonnet-5-5"
                           className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900"
                         />
                       </div>
