@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.2 (2026-12-08)
 
 - **Replies on Bitbucket and Azure DevOps.** Replies under CodeOtter's inline comments are answered in the thread on Bitbucket Cloud (comment `parent.id`), Bitbucket Data Center (nested comment replies) and Azure DevOps (pull request threads, `parentCommentId`), as on GitHub, GitLab, Forgejo and Gitea: same switch (PR comment commands), same trust rule, `@codeotter remember` and learned-rules signal included. The existing webhooks carry them (`pullrequest:comment_created`, `pr:comment:added`, `ms.vss-code.git-pullrequest-comment-event`); nothing to reconfigure. A command posted as a reply on Bitbucket Data Center now runs, as it already did elsewhere.
 - **Related repositories on Bitbucket Data Center and Azure DevOps.** Context from related repositories now searches Bitbucket Data Center through its search REST API on the configured server, and Azure DevOps through the Code Search extension (`almsearch.dev.azure.com`, the same token). A server without search, or an organization without the extension, still shows "No code search".
