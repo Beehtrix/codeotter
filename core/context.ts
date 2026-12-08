@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { OWNER_RE, REPO, REPO_RE, ROOT } from "./config.ts";
+import { defaultRepo, OWNER_RE, REPO_RE, ROOT } from "./config.ts";
 import { store } from "./store.ts";
 import { forgeId, forgeOf, ghAsync, isForgeRepo } from "./git.ts";
 import { capMap } from "./pr-tools.ts";
@@ -224,7 +224,7 @@ export async function guideFiles(repo: string, ref = ""): Promise<string[]> {
   for (const f of GUIDE_FILES) {
     const exists = await ghAsync("api", `repos/${repo}/contents/${f}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`, "--jq", ".name").then(() => true)
       .catch(() => (ref ? ghAsync("api", `repos/${repo}/contents/${f}`, "--jq", ".name").then(() => true) : false))
-      .catch(() => repo === REPO && existsSync(join(ROOT, f)));
+      .catch(() => repo === defaultRepo() && existsSync(join(ROOT, f)));
     if (exists) files.push(f);
   }
   guideCache.set(cacheKey, { files, at: Date.now() });
@@ -239,7 +239,7 @@ const guideText = async (repo: string, file: string, ref = ""): Promise<string> 
   try {
     return await ghAsync("api", `repos/${repo}/contents/${file}`, "-H", "Accept: application/vnd.github.raw");
   } catch {
-    return repo === REPO && existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), "utf8") : "";
+    return repo === defaultRepo() && existsSync(join(ROOT, file)) ? readFileSync(join(ROOT, file), "utf8") : "";
   }
 };
 const joinGuides = (parts: [string, string][]): Guide => {
