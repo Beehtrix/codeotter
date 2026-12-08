@@ -7,8 +7,8 @@
 # `mcp-publisher` binary reads server.json.
 #
 # Before a release: bump `version` in server.json (top level and packages[0]) together with package.json.
-# The registry rejects a version it already has and checks that the npm package exists, so publish the npm
-# package first; if this run fails because the package was not on npm yet, re-run it afterwards.
+# The registry rejects a version it already has and checks that the npm package exists. publish-npm.yml
+# publishes that package on the same tag, so this job first waits (up to 15 minutes) for it to appear on npm.
 #
 # To upgrade mcp-publisher: take a release from github.com/modelcontextprotocol/registry/releases, check its
 # Sigstore bundle with `cosign verify-blob` (identity
@@ -29,13 +29,26 @@ jobs:
     # Registry versions are immutable, so publish only from main or a release tag.
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read
     steps:
       - uses: actions/checkout@v7
         with: { persist-credentials: false }
+      - name: Wait for the npm package (publish-npm.yml publishes it on the same tag)
+        run: |
+          set -euo pipefail
+          name=$(jq -r '.packages[0].identifier' server.json)
+          version=$(jq -r '.packages[0].version' server.json)
+          for attempt in $(seq 1 60); do
+            status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$name/$version" || true)
+            if [ "$status" = 200 ]; then echo "$name@$version is on npm"; exit 0; fi
+            echo "npm answered HTTP $status for $name@$version (attempt $attempt of 60)"
+            sleep 15
+          done
+          echo "::error::$name@$version is not on npm after 15 minutes: check the Publish npm run for this tag, then re-run this job"
+          exit 1
       - name: Install mcp-publisher (pinned, checksum-verified)
         env:
           MCP_PUBLISHER_VERSION: v1.8.23

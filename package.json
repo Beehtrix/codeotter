@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/dharmeshgurnani/CodeOtter.git"
+    "url": "git+https://github.com/dharmeshgurnani/codeotter.git"
   },
   "homepage": "https://codeotter.io",
   "description": "CodeOtter — Dual-engine AI code review scores, blast radius analysis, and merge gates from any open model, self-hosted.",
