@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { serverBlocks } from "./helpers/server-blocks.ts";
 import { makeForge, type ForgeConfig } from "../core/forges.ts";
+import { refusesTemperature } from "../core/sampling.ts";
 
 type PrRef = { repo: string; number: number; selfHosted: boolean };
 type RepoIds = { OWNER_RE: RegExp; REPO_RE: RegExp; parsePrUrl: (value: unknown) => PrRef | null; validPrUrl: (value: string) => boolean; cleanRepo: (value: string, org?: string) => string; prUrlFor: (repo: string, n: number) => string };
@@ -202,7 +203,7 @@ ctx.diagnostic("gate: bootstrap owner, 403 with login flag once an account exist
 const loadAsk = (reply: Reply): AskModel => {
   const fetch = async () => reply;
   const PROVIDERS = { openai: { label: "OpenAI" }, local_x: { noKey: true } };
-  return new Function("fetch", "PROVIDERS", "ensureSidecar", "withAbort", "addUsage", `${serverBlocks("ask-model")}; return askModel;`)(fetch, PROVIDERS, async () => 1, () => undefined, () => {}) as AskModel;
+  return new Function("fetch", "PROVIDERS", "ensureSidecar", "withAbort", "addUsage", "refusesTemperature", `${serverBlocks("ask-model")}; return askModel;`)(fetch, PROVIDERS, async () => 1, () => undefined, () => {}, refusesTemperature) as AskModel;
 };
 const jsonReply = (body: unknown, status = 200): Reply => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 const c = { provider: "openai", model: "gpt", apiKey: "k", baseUrl: "https://api.example.com/v1/" };

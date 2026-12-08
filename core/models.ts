@@ -2,6 +2,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { ENV_DEFAULTS, LOCAL, modelReady, PROVIDERS, S1_PROVIDERS } from "./providers.ts";
 import { ensureSidecar } from "./local-models.ts";
+import { refusesTemperature } from "./sampling.ts";
 import { store } from "./store.ts";
 import type { LocalModel } from "./local-models.ts";
 
@@ -143,14 +144,14 @@ export async function askModel(prompt: string, c: LlmConfig): Promise<string> {
     if (!Array.isArray(msg.content)) throw new Error(`Anthropic returned no content: ${JSON.stringify(msg).slice(0, 300)}`);
     return (msg.content as { type?: string; text?: string }[]).filter((b) => b.type === "text").map((b) => b.text).join("");
   }
-  // Claude 4 and later ids get the 16000-token output budget the Messages route uses; Claude 5 ids refuse sampling parameters.
-  // Claude 3.x ids put the version first (claude-3-5-sonnet), so they match neither test and keep the body they had.
+  // Claude 4 and later ids get the 16000-token output budget the Messages route uses. Claude 5, OpenAI GPT-5 and later, and o-series ids
+  // refuse sampling parameters (HTTP 400), so refusesTemperature() ids get no temperature. Claude 3.x ids put the version first
+  // (claude-3-5-sonnet), so they match neither test and keep the body they had.
   const claude4Plus = /(^|\/)claude-(opus|sonnet|haiku|fable)-\d/.test(c.model);
-  const claude5 = /(^|\/)claude-(opus|sonnet|haiku|fable)-5([-.]|$)/.test(c.model);
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(c.apiKey ? { authorization: `Bearer ${c.apiKey}` } : {}) },
-    body: JSON.stringify({ model: c.model, ...(claude4Plus ? { max_tokens: 16000 } : {}), ...(claude5 ? {} : { temperature: c.temperature ?? 0.2 }), messages: [{ role: "user", content: prompt }] }),
+    body: JSON.stringify({ model: c.model, ...(claude4Plus ? { max_tokens: 16000 } : {}), ...(refusesTemperature(c.model) ? {} : { temperature: c.temperature ?? 0.2 }), messages: [{ role: "user", content: prompt }] }),
     signal: withAbort(c.signal, c.local ? 900000 : 180000),
   });
   if (!res.ok) throw new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 300)}`);
