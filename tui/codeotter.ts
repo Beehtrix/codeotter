@@ -159,18 +159,24 @@ function getGitDiff(options: DiffOptions = {}, paths: readonly string[] | null |
 function parseDiff(diffText: string): DiffFile[] {
   const files: DiffFile[] = [];
   let currentFile: DiffFile | null = null;
+  let inHunk = false;
   const lines = diffText.split("\n");
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (line.startsWith("diff --git ")) {
+      inHunk = false;
       const match = line.match(/diff --git a\/(.+?) b\/(.+)/);
       if (match) {
         currentFile = { path: match[2], additions: 0, deletions: 0 };
         files.push(currentFile);
       }
     } else if (currentFile) {
-      if (line.startsWith("+++ ") || line.startsWith("--- ")) {
+      if (line.startsWith("@@")) {
+        inHunk = true;
+        continue;
+      }
+      if (!inHunk && (line.startsWith("+++ ") || line.startsWith("--- "))) {
         continue;
       }
       if (line.startsWith("+")) {
