@@ -67,21 +67,25 @@ export function availableUpdate(): { version: string; url: string } | null {
   }
   return release.version && newer(release.version, VERSION) ? { version: release.version, url: release.url } : null;
 }
-// Declared before repoFromCwd() runs below: a const used before its declaration throws, and the catch blocks there would hide it.
 // <repo-id>
 // owner/name everywhere, except Azure DevOps: azure~org/project/repo, whose project and repository names may hold spaces,
 // and GitLab: gitlab~group[/subgroup...]/project (nested groups, up to 20 segments).
 export const OWNER_RE = /^(?:(?:forgejo|gitea|bitbucket|bitbucketdc|azure|gitlab)~)?[\w][\w.-]*$/;
 export const REPO_RE = /^(?:(?:(?:forgejo|gitea|bitbucket|bitbucketdc)~)?[\w][\w.-]*\/[\w][\w.-]*|azure~[\w][\w.-]*\/[\w](?:[\w. -]*[\w.-])?\/[\w](?:[\w. -]*[\w.-])?|gitlab~[\w][\w.-]*(?:\/[\w][\w.-]*){1,19})$/;
 // </repo-id>
-export const REPO: string = process.env.REPO || (FORGE_IDS.some(forgeActive) ? "" : repoFromCwd());
+// The repository this process serves by default: REPO, else (no other forge configured) the checkout it started in. The
+// checkout is asked on first use, so a local review or `codeotter mcp` never runs gh.
+const repoSetting = process.env.REPO || (FORGE_IDS.some(forgeActive) ? "" : null);
+export const REPO = repoSetting;
+let launchRepo: string | undefined;
+export const defaultRepo = (): string => repoSetting ?? (launchRepo ??= repoFromCwd());
 function repoFromCwd(): string {
   try {
-    const ghRepo = execFileSync("gh", ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { encoding: "utf8" }).trim();
+    const ghRepo = execFileSync("gh", ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
     if (ghRepo && REPO_RE.test(ghRepo)) return ghRepo;
   } catch {}
   try {
-    const origin = execFileSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8" }).trim();
+    const origin = execFileSync("git", ["config", "--get", "remote.origin.url"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
     const m = origin.match(/[:/]([\w.-]+)\/([\w.-]+?)(?:\.git)?$/);
     if (m && REPO_RE.test(`${m[1]}/${m[2]}`)) return `${m[1]}/${m[2]}`;
   } catch {}

@@ -4,7 +4,7 @@ import { createSign } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FORGE_API, FORGE_IDS, FORGES, OWNER_RE, REPO, REPO_RE } from "./config.ts";
+import { defaultRepo, FORGE_API, FORGE_IDS, FORGES, OWNER_RE, REPO_RE } from "./config.ts";
 import { PB_URL, store } from "./store.ts";
 import { FIX_BRANCH_RE, MERGED_MAX, ownReview } from "./forges.ts";
 import type { ApiOptions, GitFetch, PullRequest, StackedOps } from "./forges.ts";
@@ -286,7 +286,7 @@ async function getGitHubAppRepos(appConfig: GitHubAppConfig | null | undefined):
 // Onboarded repositories. Saved from the Repositories settings page; falls back to REPO (env or the repo launched from).
 export const repos = async (): Promise<string[]> => {
   const saved = await store.getSetting("repos");
-  return Array.isArray(saved) ? (saved as string[]) : REPO ? [REPO] : [];
+  return Array.isArray(saved) ? (saved as string[]) : defaultRepo() ? [defaultRepo()] : [];
 };
 let ghReposCache: Map<string, string[]> | null | undefined;
 export const forgetGithubRepos = () => { ghReposCache = null; forgetAppTokens(); };
@@ -436,7 +436,7 @@ export async function repositoryChoices(owner = ""): Promise<string[]> {
       owner,
       githubOwner,
       githubApp?.owner,
-      REPO ? REPO.split("/")[0] : "",
+      defaultRepo().split("/")[0],
       "dharmeshgurnani",
     ].filter(Boolean));
 
@@ -491,7 +491,8 @@ export async function repositoryChoices(owner = ""): Promise<string[]> {
   }
   const github = ghReposCache.get(owner) || [];
   const allChoices = new Set(github);
-  if (REPO && (!owner || REPO.startsWith(`${owner}/`))) allChoices.add(REPO);
+  const launch = defaultRepo();
+  if (launch && (!owner || launch.startsWith(`${owner}/`))) allChoices.add(launch);
   const currentSaved: unknown = await store.getSetting("repos");
   if (Array.isArray(currentSaved)) {
     for (const r of currentSaved as string[]) if (!owner || r.startsWith(`${owner}/`)) allChoices.add(r);
