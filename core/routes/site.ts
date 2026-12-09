@@ -1,7 +1,7 @@
 // The site: health, model-owner avatars, favicon, link-preview image, the /score page, the built web app (web/dist) with
 // per-page titles and link-preview meta, and the server-rendered fallback when there is no build. Mounted last, at /.
 import { Hono } from "hono";
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
@@ -72,9 +72,15 @@ site.get("/og.svg", async (c) => {
 site.get("/score", (c, next) => (c.req.query("pr") ? next() : app(c)), gate("review"), scoreResult);
 
 // Built assets: only paths with a file extension, so "/" and app routes get the page with its meta below.
-const assets = serveStatic({ root: DIST });
+// Made on the first such request, and only once web/dist exists (the npm package has none; a clone builds it after this module
+// loads): serveStatic logs an error for a missing root.
+let assets: MiddlewareHandler | null = null;
 const isApi = (c: Context<Env>) => c.req.path.startsWith("/api/");
-site.get("*", (c, next) => (!isApi(c) && extname(c.req.path) ? assets(c, next) : next()));
+site.get("*", (c, next) => {
+  if (isApi(c) || !extname(c.req.path)) return next();
+  assets ??= existsSync(DIST) ? serveStatic({ root: DIST }) : null;
+  return assets ? assets(c, next) : next();
+});
 
 site.get("*", (c, next) => (isApi(c) ? next() : app(c)));
 

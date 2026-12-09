@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, posix, resolve } from 'node:path';
+import { delimiter, dirname, join, posix, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -59,6 +59,22 @@ test('npm package: tarball contents, install, and the launcher on this Node', as
     const env: NodeJS.ProcessEnv = { ...process.env, CODEOTTER_HOME: home, CODEOTTER_UPDATE_CHECK: '0' };
     for (const name of ['CODEOTTER_URL', 'CODEOTTER_ORG', 'CODEOTTER_TOKEN']) delete env[name];
 
+    // The GitHub CLI installed but logged out, first on PATH, with REPO unset: what a first-time visitor has. It logs each start
+    // and prints the hint the real one prints. A local review and `codeotter mcp` need no GitHub, so nothing may start it, and
+    // nothing they print may read like an error. The npm package has no web/dist, so a serveStatic error would show here too.
+    // The stand-in is a shell script: skipped on Windows (CI runs ubuntu only).
+    const noise = /gh auth login|GH_TOKEN|serveStatic/;
+    const ghLog = join(temp, 'gh-calls.log');
+    const fakeGh = process.platform !== 'win32';
+    delete env.REPO;
+    if (fakeGh) {
+      const fakeBin = join(temp, 'fake-bin');
+      mkdirSync(fakeBin);
+      writeFileSync(join(fakeBin, 'gh'), `#!/bin/sh\necho "$@" >> "${ghLog}"\necho 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4\n`);
+      chmodSync(join(fakeBin, 'gh'), 0o755);
+      env.PATH = `${fakeBin}${delimiter}${env.PATH ?? ''}`;
+    }
+
     // Control: Node alone cannot run the same file from node_modules. This is why the package ships a launcher.
     const direct = run(process.execPath, [join(app, 'node_modules', manifest.name, 'tui', 'codeotter.ts'), '--version'], { cwd: temp, env });
     assert.notEqual(direct.status, 0, 'running the .ts directly from node_modules fails');
@@ -104,6 +120,7 @@ test('npm package: tarball contents, install, and the launcher on this Node', as
       assert.equal(blast.files.length, 1);
       assert.equal(blast.blast.files, 1);
       assert.doesNotMatch(mcp.stderr, /ExperimentalWarning/, `${label}: stderr has no experimental warning`);
+      assert.doesNotMatch(mcp.stderr, noise, `${label}: stderr has no gh login hint and no serveStatic error`);
     }
     ctx.diagnostic('Installed MCP server answers initialize, tools/list and a blast-radius call with variables unset and with unexpanded placeholders.');
 
@@ -125,6 +142,7 @@ test('npm package: tarball contents, install, and the launcher on this Node', as
       const model = { LLM_BASE_URL: 'http://127.0.0.1:9/v1', LLM_MODEL: 'pack-test', LLM_API_KEY: 'pack-test' };
       const review = run(process.execPath, [bin, 'mcp'], { cwd: repo, env: { ...userEnv, ...model, HOME: user, USERPROFILE: user }, input: reviewSession });
       assert.equal(review.status, 0, `review: MCP server exited ${review.status}: ${review.stderr}`);
+      assert.doesNotMatch(review.stderr, noise, 'review: stderr has no gh login hint and no serveStatic error');
       const result = JSON.parse(review.stdout.trim().split('\n')[1]).result;
       assert.doesNotMatch(result.content[0].text, /EACCES|EROFS|EPERM|permission denied/i, 'a review does not need a writable package folder');
       assert.ok(existsSync(join(user, '.codeotter', 'scores')), 'review data lives in ~/.codeotter');
@@ -133,6 +151,15 @@ test('npm package: tarball contents, install, and the launcher on this Node', as
     }
     assert.deepEqual(readdirSync(pkg, { recursive: true }).sort(), before, 'nothing is written into the installed package folder');
     ctx.diagnostic(`With CODEOTTER_HOME unset, a review writes to ~/.codeotter only${readOnly ? ', with the package folder read-only' : ''}.`);
+
+    // 6. The command a first-time visitor types: a review of the working tree, against a model server that is not running.
+    // The review fails (nothing listens on port 9) but says so alone: no gh hint, no serveStatic error. Neither the exit code nor
+    // the failure text is asserted. The banner on stdout shows the run got as far as the review, where those lines used to appear.
+    const local = run(process.execPath, [bin, 'review', '--provider', 'ollama', '--base-url', 'http://127.0.0.1:9/v1'], { cwd: repo, env });
+    assert.match(local.stdout, /Analyzing working tree changes/, `the review started: ${local.stderr}`);
+    assert.doesNotMatch(local.stderr, noise, 'local review: stderr has no gh login hint and no serveStatic error');
+    if (fakeGh) assert.equal(existsSync(ghLog), false, `no command above started gh: ${existsSync(ghLog) ? readFileSync(ghLog, 'utf8') : ''}`);
+    ctx.diagnostic(`MCP and a local review print no gh login hint or serveStatic error${fakeGh ? ' and never start gh' : ''}.`);
   } finally {
     assert.equal(dirname(temp), resolve(tmpdir()));
     rmSync(temp, { recursive: true, force: true });
