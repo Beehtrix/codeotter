@@ -215,7 +215,7 @@ Works with **any local open-weight model or hosted API** — mix and match Syste
 
 ## 📚 Documentation
 
-All documentation lives at **[docs.codeotter.io](https://docs.codeotter.io/docs?utm_source=github&utm_medium=readme)** ([source](https://github.com/dharmeshgurnani/codeotter-docs)).
+All documentation lives at **[docs.codeotter.io](https://docs.codeotter.io/docs?utm_source=github&utm_medium=readme)** ([source](docs/), pull requests welcome).
 
 | Topic | Guide |
 | :--- | :--- |

@@ -1,0 +1,58 @@
+---
+title: Accounts and roles
+description: Owner, admin and developer roles, invites, single sign-on, the audit log, organization scoping and GitHub App setup.
+---
+
+## Roles
+
+| Role | Can |
+| :--- | :--- |
+| owner | Everything, including **Settings → Workspace → Manage accounts** |
+| admin | Everything except Manage accounts |
+| developer | Home, and for the repositories assigned to the account: reviews, open pull requests, review pages, (re-)running reviews and PR tools. Under Settings, only **Workspace → MCP connections** (their own [access tokens](/docs/mcp#create-an-access-token)); no Admin pages |
+
+## Invites
+
+The first sign-in becomes the owner. Every later account needs an invite: **Settings → Workspace → Manage accounts → Invite** takes a username (or, for GitHub, Microsoft and OpenID Connect, an email), the provider (only providers with sign-in enabled), the role and, for developers, the repositories.
+
+- On first sign-in the account is matched by provider + username, or by the verified primary email PocketBase takes from GitHub. The invite's role and repositories are applied and the invite is used up.
+- Forgejo, Gitea, GitLab and Bitbucket invites match by username only. Microsoft invites match by email. OpenID Connect (SSO) invites match a verified email in an allowed domain (see [Single sign-on](#single-sign-on)).
+- A sign-in that matches no invite is refused ("Not invited: ask an owner for an invite") and its account is deleted.
+- Pending invites are rows marked **Pending** with a Remove button. A developer row's gear sets its repositories; owners and admins see all.
+
+Access is enforced server-side: a developer's board, home, organization switcher and triage list hold only assigned repositories, and any request naming another repository or pull request returns `403`. Background jobs (auto-review, triage, comment commands) are not affected.
+
+<Callout type="warn" title="Recovery and file-storage mode">
+  If you are locked out, restart with `PR_SCORER_RECOVERY=1`, fix the sign-in, then unset it: while it is set, anyone
+  who reaches the port without signing in is treated as owner. File-storage mode (no `PB_URL`) has no accounts: the
+  single operator is owner.
+</Callout>
+
+## Single sign-on
+
+**Settings → System → Auth providers** has an **OpenID Connect (SSO)** row. Save the issuer URL (CodeOtter reads the endpoints and keys from its `/.well-known/openid-configuration`), the client ID and secret, a display name (the label of the sign-in button) and **Allowed email domains**, then turn the row on.
+
+SSO invites match a verified email (both PocketBase's and the identity provider's `email_verified`) in an allowed domain. With no allowed domains, no SSO email matches. Two switches control who gets in:
+
+- **Auto-admit** (off by default) lets users of the allowed domains in as developers with no repositories, without an invite.
+- **Require SSO** hides and refuses the other sign-in providers. An owner signs in another way with `PR_SCORER_RECOVERY=1`.
+
+The issuer cannot change while accounts are linked to it, and an account that also signs in another way is reached through SSO only with an allowed-domain email. SSO uses PocketBase's `oidc2` provider, so Forgejo keeps `oidc`.
+
+## Audit log
+
+Owners read an append-only record under **Settings → Workspace → Audit log**, filtered by action and actor and scoped to the active organization. Download it as CSV with `GET /api/audit/export`. It records:
+
+- sign-ins and refusals, account role and repository-access changes, and invites;
+- settings saves (the page and the fields sent; passwords, tokens, keys and secrets are stored as `••••`), model, git and auth provider changes, webhook secrets, and repositories onboarded or removed;
+- reviews posted to pull requests (by account, comment author or `auto`), and comment commands, including `/fix` and replies under inline comments;
+- Issue trackers saves, analyzer downloads and deletes, and local model downloads, switches and deletes;
+- [MCP access tokens](/docs/mcp#create-an-access-token) created and revoked (never the token itself).
+
+The newest 10,000 entries within 180 days are kept; change the limits with `CODEOTTER_AUDIT_MAX` and `CODEOTTER_AUDIT_DAYS`. Entries live in a PocketBase `audit` collection, or in `audit.jsonl` in file-storage mode.
+
+## Organizations and teams
+
+- **Organization scoping**: switch between teams and organizations from the header dropdown. Dashboards, open PR queues and settings stay isolated.
+- **One-click GitHub App setup**: under **Settings → System → Git providers**, click **Create app** on the GitHub row. One step creates the app, its sign-in credentials and repository discovery. Forgejo and Gitea rows create their OAuth app the same way through their API (the access token needs the `write:user` scope).
+- **Zero-restart configuration**: provider keys, local models and repository settings update live from the dashboard without restarting services.

@@ -1,0 +1,85 @@
+---
+title: Bitbucket
+description: Review Bitbucket Cloud and Bitbucket Data Center pull requests, and sign in with Bitbucket Cloud.
+---
+
+Bitbucket Cloud and Bitbucket Data Center are two separate providers in CodeOtter. Each can sit next to GitHub and the other providers in one installation. Review access and sign-in are independent.
+
+<Callout type="warn" title="Stub-tested, not yet run against live servers">
+The Bitbucket Cloud and Bitbucket Data Center adapters are tested against stubs of their APIs. The project roadmap marks them "not yet run against live servers" (2026-11-07). Try them on a test repository first.
+</Callout>
+
+## Bitbucket Cloud
+
+<Steps>
+<Step>
+
+### Connect the workspace
+
+Open **Settings → System → Git providers** and use the gear on the **Bitbucket** row. The address is fixed (`https://bitbucket.org`), so there is no server field. Save one of:
+
+- an Atlassian API token in **API token**, with the owning account in **Atlassian account email**; or
+- a workspace or repository access token in **API token**, with the email left empty.
+
+Select **Test**. It reports `Connected to Bitbucket as <login>` when an email is saved and `Connected to Bitbucket` otherwise. Environment defaults are `BITBUCKET_TOKEN` and `BITBUCKET_USER`.
+
+</Step>
+<Step>
+
+### Enable Bitbucket sign-in (optional)
+
+Open **Settings → System → Auth providers** and the settings of the **Bitbucket** row. Create an OAuth consumer in Bitbucket (the **OAuth consumers** link opens the right page) and register the callback shown in the dialog, which is `APP_URL` plus `/auth/callback`. Save the consumer's **Key** and **Secret** and turn the row on.
+
+Set `APP_URL` to CodeOtter's public address. PocketBase is required for sign-in. After the first owner, people need an invite, and Bitbucket invites match by username (see [Accounts and roles](/docs/accounts-and-roles)).
+
+</Step>
+</Steps>
+
+## Bitbucket Data Center
+
+<Steps>
+<Step>
+
+### Connect the server
+
+Open **Settings → System → Git providers** and use the gear on the **Bitbucket Data Center** row. Save the server origin (for example `https://bitbucket.example.com`) and an **HTTP access token**, then select **Test**. It reports `Connected to Bitbucket Data Center`. Environment defaults are `BITBUCKET_DC_URL` and `BITBUCKET_DC_TOKEN`.
+
+Bitbucket Data Center has no CodeOtter sign-in. Personal projects are not listed in the repository picker.
+
+</Step>
+</Steps>
+
+## Add repositories and review
+
+Open **Settings → Workspace → Manage repositories**, use **Add repository**, and pick a repository or paste its URL. Adding a repository also registers a webhook on it and removing it removes the webhook (see [Webhooks](/docs/docker-quickstart#webhooks)).
+
+To review, paste a pull request URL, or turn on **Auto-review** in the repository's **Repository settings** (open the repository in the sidebar):
+
+- Cloud: `https://bitbucket.org/<workspace>/<repo>/pull-requests/12`
+- Data Center: `https://bitbucket.example.com/projects/<KEY>/repos/<slug>/pull-requests/12`
+
+CodeOtter posts reviews, inline comments and commit statuses (including `codeotter/checks`) as the token account.
+
+## How it works
+
+- Repository IDs use `bitbucket~<workspace>/<slug>` and `bitbucketdc~<KEY>/<slug>` internally.
+- Cloud webhooks listen for `pullrequest:created`, `pullrequest:updated`, `pullrequest:push` and `pullrequest:comment_created`. They go to `<APP_URL>/webhooks/bitbucket`.
+- Data Center webhooks listen for `pr:opened`, `pr:from_ref_updated` and `pr:comment:added`. They go to `<APP_URL>/webhooks/bitbucketdc`.
+- Both are signed with `X-Hub-Signature`, using one generated secret per provider. A delivery is only a nudge: CodeOtter reads the pull request again from Bitbucket.
+- Bitbucket Cloud has no repository-wide comment feed, so the catch-up poll lists open pull requests updated since the last check and reads their comments.
+- Data Center pull request heads are fetched from `refs/pull-requests/<n>/from`.
+- Comment commands (`/review`, `/describe`, `/improve`, `/ask`, `/docs`, `/changelog`, `/fix`, `/override`) run only when **PR comment commands** is on, and only for users with write access:
+  - Cloud: write or admin permission on the repository. Reading another user's permission needs an admin-level token; with a token that cannot, no one is trusted and commands do not run.
+  - Data Center: a direct user grant of `REPO_WRITE` or `REPO_ADMIN`, or `PROJECT_WRITE` or `PROJECT_ADMIN` on the project. Group grants are not resolved.
+- For `/override`, only individually requested reviewers count; a requested group does not.
+- Fixed findings are resolved where Bitbucket allows it. If Cloud refuses, or Data Center is older than 8.9, CodeOtter replies in the thread instead.
+- A reply under a CodeOtter inline comment is answered in the same thread (see [Replies under inline comments](/docs/review-features#replies-under-inline-comments)). It arrives through `pullrequest:comment_created` (Cloud) or `pr:comment:added` (Data Center), so existing webhooks need no change. On Data Center, a command posted as a reply runs too.
+- Related repositories (code search) work on Cloud through workspace code search, and on Data Center through the search REST API on the configured server.
+
+## Limitations
+
+- CodeOtter reads no reactions on Bitbucket, so thumbs up and down do not feed [learned rules](/docs/review-features#learned-rules).
+- `/fix stacked` and **Open fix PR** are not available on Bitbucket. `/fix` still posts suggestions.
+- Data Center code search needs Bitbucket's search server; without it a related repository shows *No code search*. Data Center has no issue lookup for CodeOtter.
+- Data Center server origins with a path are not accepted.
+- While `APP_URL` is the default `http://localhost:4747`, a Bitbucket server on another machine cannot deliver webhooks; see [Webhooks](/docs/docker-quickstart#webhooks).

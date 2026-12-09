@@ -1,0 +1,3 @@
+# docs/ is published to docs.codeotter.io; .github/ holds the checks that guard it.
+/docs/      @dharmeshgurnani
+/.github/   @dharmeshgurnani

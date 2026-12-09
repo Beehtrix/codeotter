@@ -1,0 +1,129 @@
+---
+title: Docker quickstart
+description: Deploy CodeOtter with Docker. One-click VPS install, the Compose file, required environment variables, automatic updates and rollback.
+---
+
+A production-ready Docker image packages the whole platform: persistent storage, team auth and model runners. Run it anywhere that runs a container: Docker Compose on a VPS, Railway, Fly.io, Render, Coolify or bare-metal Linux.
+
+<Callout title="TL;DR">
+  Copy `.env.example` to `.env`, set a GitHub token, run `docker compose up -d`, and sign in as the first account
+  to claim the owner role. Watchtower pulls new images hourly and restarts only the `codeotter` container.
+</Callout>
+
+## One-click deploy
+
+[![Deploy to Azure](https://aka.ms/deploytoazurebutton)](https://portal.azure.com/#create/Microsoft.Template/uri/https%3A%2F%2Fraw.githubusercontent.com%2Fdharmeshgurnani%2FCodeOtter%2Fmain%2Fbin%2Fdeploy%2Fazure.json)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/dharmeshgurnani/CodeOtter)
+
+On any Linux VPS (DigitalOcean, Hetzner, Vultr, Linode, EC2 or your own hardware), as root:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dharmeshgurnani/CodeOtter/main/bin/install.sh | bash
+# With HTTPS: point a DNS A record at the server first
+curl -fsSL https://raw.githubusercontent.com/dharmeshgurnani/CodeOtter/main/bin/install.sh | CODEOTTER_DOMAIN=review.example.com bash
+```
+
+The script installs Docker, writes `/opt/codeotter/.env` with a generated PocketBase password, and starts CodeOtter with Watchtower updates. With `CODEOTTER_DOMAIN` it also runs [Caddy](https://caddyserver.com) with a Let's Encrypt certificate and keeps ports `4747` and `8090` on loopback. Re-running it keeps `.env`. The same line works as cloud-init user data when you create the server.
+
+- **Azure** creates an Ubuntu VM with HTTPS on `https://<label>.<region>.cloudapp.azure.com`. Only an SSH public key is required.
+- **Render** needs a paid instance type, because only paid instances keep a disk. Render does not follow `:latest`, so redeploy to update.
+- Sign in right after deploying: the first account becomes the owner.
+
+## The Compose file
+
+`docker-compose.yml` ships in the repository root. Two services share the `pb_data` named volume where PocketBase stores auth and persistent state:
+
+```yaml title="docker-compose.yml"
+services:
+  codeotter:
+    image: ghcr.io/dharmeshgurnani/codeotter:latest
+    ports:
+      - "4747:4747"
+      - "127.0.0.1:8090:8090"
+    env_file: .env
+    volumes:
+      - pb_data:/app/pb_data
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+    restart: unless-stopped
+
+  watchtower:
+    image: nickfedor/watchtower:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_POLL_INTERVAL: "3600"
+    restart: unless-stopped
+
+volumes:
+  pb_data:
+```
+
+```bash
+cp .env.example .env       # Set GH_TOKEN and optional model keys
+docker compose up -d       # Dashboard on http://localhost:4747
+```
+
+## Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `GH_TOKEN` | For GitHub | A token with repo read access. Authenticates `gh` inside the container. A token saved under **Settings → System → Git providers → GitHub** takes precedence. Posting comments or commit statuses back to a pull request needs a token with write access to that repository. |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` | No | Hosted System 2 models. Not needed with local GGUF sidecars. See [BYOK provider config](/docs/byok-config). |
+| `FORGEJO_URL`, `FORGEJO_TOKEN` | No | Enable the [Forgejo](/docs/forgejo) integration. |
+| `GITEA_URL`, `GITEA_TOKEN` | No | Enable the [Gitea](/docs/gitea) integration. |
+| `GITLAB_URL`, `GITLAB_TOKEN` | No | Enable the [GitLab](/docs/gitlab) integration: the server origin (`https://gitlab.com` or your own) and an access token. |
+| `BITBUCKET_TOKEN`, `BITBUCKET_USER` | No | Enable Bitbucket Cloud ([Bitbucket](/docs/bitbucket)): an API token with the Atlassian account email in `BITBUCKET_USER`, or an access token alone. |
+| `BITBUCKET_DC_URL`, `BITBUCKET_DC_TOKEN` | No | Enable Bitbucket Data Center ([Bitbucket](/docs/bitbucket)): the server origin and an HTTP access token. |
+| `AZURE_DEVOPS_TOKEN`, `AZURE_DEVOPS_ORGS` | No | Enable [Azure DevOps](/docs/azure-devops): a personal access token and a comma-separated list of organizations. |
+| `APP_URL` | For a public deploy | The address of this installation that git servers and browsers can reach. See [Webhooks](#webhooks). |
+| `CODEOTTER_AUDIT_MAX`, `CODEOTTER_AUDIT_DAYS` | No | [Audit log](/docs/accounts-and-roles#audit-log) retention: the newest entries kept (default 10000, at least 100) and the days they are kept (default 180). |
+| `CODEOTTER_UPDATE_CHECK` | No | Set to `0` to stop checking GitHub Releases for new versions. |
+| `CODEOTTER_HIDE_ATTRIBUTION` | No | Set to `1` to leave out the line "Reviewed by CodeOtter, open-source self-hosted AI code review. ⭐ if it helped." that CodeOtter adds under the footer link of these pull request comments: the scores comment, the review summary, and the Describe, Improve, Ask, Docs and Changelog comments. The line is shown by default, and any other value keeps it. It is plain text in the comment and adds no telemetry. Set it in `.env` or the server's environment, or in `$CODEOTTER_HOME/.env` outside Docker ([`CODEOTTER_HOME`](/docs/cli#configuration)). |
+| `PR_SCORER_RECOVERY` | No | If you are locked out, restart with `PR_SCORER_RECOVERY=1`, fix the sign-in, then unset it: while it is set, anyone who reaches the port without signing in is treated as owner. |
+
+## Webhooks
+
+Git servers tell CodeOtter about new and changed pull requests with webhooks sent to `<APP_URL>/webhooks/<provider>`. Onboarding a repository registers its webhook (a GitHub App carries its own), and removing the repository removes it.
+
+| Provider | Path |
+| --- | --- |
+| GitHub | `/webhooks/github` |
+| Forgejo, Gitea | `/webhooks/forgejo`, `/webhooks/gitea` |
+| GitLab | `/webhooks/gitlab` |
+| Bitbucket Cloud | `/webhooks/bitbucket` |
+| Bitbucket Data Center | `/webhooks/bitbucketdc` |
+| Azure DevOps | `/webhooks/azure` |
+
+`APP_URL` is the address your git server can reach. It defaults to `http://localhost:4747` (your `PORT`), and on Render and Railway it defaults to the service's own address. A git server on another machine cannot deliver webhooks to a localhost address. `bin/install.sh` writes `APP_URL=https://<your CODEOTTER_DOMAIN>` when you pass a domain and `http://<server address>:4747` otherwise. The sign-in callback of every provider is `<APP_URL>/auth/callback`.
+
+A delivery is only a nudge: CodeOtter reads the pull request again from the git server. A catch-up poll covers a missed delivery, every 2 minutes for a provider without a recent delivery and every 15 minutes once its webhook is healthy. A provider's dialog under **Settings → System → Git providers** shows its **Last delivery**.
+
+## Updates and rollback
+
+Every release tag publishes `ghcr.io/dharmeshgurnani/codeotter` as `:latest`, `:X.Y.Z` and `:X.Y`, for `amd64` and `arm64`. [Watchtower](https://github.com/nicholas-fedor/watchtower) checks hourly, pulls a newer image and restarts only containers labelled `com.centurylinklabs.watchtower.enable=true`. `pb_data` keeps its contents and PocketBase applies new migrations on start.
+
+- **Hold back**: pin `image: ghcr.io/dharmeshgurnani/codeotter:0.6` (patch releases only) or `:0.6.0` (frozen).
+- **Roll back**: set `image:` to the tag you want and run `docker compose up -d`. PocketBase migrates forward only; the volume is untouched.
+- **Update by hand**: delete the `watchtower` service, then run `docker compose pull && docker compose up -d`.
+- Owners see **vX.Y.Z available** in the sidebar when a newer release exists (checked every 6 hours).
+
+## Build and run standalone
+
+```bash
+docker build -t codeotter .
+docker run -d -p 4747:4747 -p 8090:8090 --env-file .env -v codeotter-data:/app/pb_data codeotter
+```
+
+Mount `/app/pb_data` as a volume to keep reviews, settings and downloaded local models across upgrades.
+
+## After deploy
+
+Open `http://<host>:4747` and sign in. The first account becomes the owner; invite everyone else from **Settings → Workspace → Manage accounts**. See [Accounts and roles](/docs/accounts-and-roles).
+
+<Callout type="info">
+  CodeOtter is licensed under AGPL-3.0: deploying the Docker image needs no paid seat, and modifications you offer
+  as a network service must publish their source under the same license.
+</Callout>

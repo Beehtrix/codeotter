@@ -1,0 +1,120 @@
+---
+title: Review rules and checks
+description: Decide which files and pull requests CodeOtter reviews, give it instructions per path, add yes/no pre-merge checks and keep the rules in .codeotter.json.
+---
+
+Each repository has its review rules under **Repository settings → Review** (open the repository in the sidebar). The same rules can live in a `.codeotter.json` at the repository root, so they are versioned and reviewed like code.
+
+## Path filters
+
+- **Include paths**: when set, only matching files reach the models. Empty means every file.
+- **Exclude paths**: matching files are dropped from the diff before any model sees it. A pull request whose every file is excluded fails with that reason.
+
+Both take globs, one per line:
+
+| Glob | Matches |
+| --- | --- |
+| `*.lock` | Files ending in `.lock`, at any depth: a glob with no `/` matches the file name anywhere |
+| `src/*.ts` | `.ts` files directly in `src/`: `*` and `?` stay inside one path segment |
+| `src/**` | Everything under `src/`: `**` crosses segments |
+| `dist/` | Everything under `dist/`: a trailing `/` means everything below |
+| `/package.json` | Only the `package.json` at the repository root: a leading `/` anchors the glob |
+| `**/migrations/*.sql` | SQL files in any `migrations` folder |
+
+A glob that contains a `/` is matched from the repository root.
+
+## Path instructions
+
+Path instructions give the language model extra guidance for the files a pull request touches. In **Path instructions**, write one `glob: instructions` per line:
+
+```text
+src/api/**: Every handler checks the session.
+**/*.sql: Migrations must be reversible.
+```
+
+An instruction is added to the language model's prompt only when a changed file matches its glob.
+
+## Skip rules for auto-review
+
+These rules decide which pull requests auto-review leaves alone. Lists take one entry per line.
+
+| Setting | `.codeotter.json` key | Effect |
+| --- | --- | --- |
+| **Draft pull requests** | `reviewDrafts` | Auto-review drafts. Off by default, so drafts are skipped. |
+| **Skip authors** | `skipAuthors` | Author logins, for example `dependabot[bot]` or `*[bot]`. `*` is a wildcard; case is ignored. |
+| **Skip labels** | `skipLabels` | Pull requests carrying one of these labels. `codeotter:skip` always skips, with nothing set. |
+| **Skip title keywords** | `skipTitleKeywords` | Pull requests whose title contains one of these, ignoring case, for example `WIP` or `[skip review]`. |
+| **Skip base branches** | `skipBaseBranches` | Pull requests into these branches. `*` is a wildcard, for example `release/*`. |
+| **Only base branches** | `onlyBaseBranches` | When set, only pull requests into these branches are reviewed. Empty means every base branch. |
+
+Lists hold up to 50 entries of 200 characters each; a path instruction's text is cut at 2,000 characters.
+
+## Custom pre-merge checks
+
+A custom check is a yes/no question about the pull request. CodeOtter asks it next to the built-in [merge gates](/docs/dual-engine#system-1-system-one-model), and yes passes. Add checks in **Repository settings → Review → Pre-merge checks**, each with:
+
+- **Name**, for example `Changelog`.
+- **Question (yes passes)**, for example `Does a change to a public API come with a CHANGELOG entry?` The `.codeotter.json` key is `instructions`.
+- **Mode**: **Warn** (the default), **Block** or **Off**.
+
+A repository has up to 20 checks, a name holds up to 80 characters and a question up to 500.
+
+The System One model asks the questions as extra gates (in chunks for local runtimes). Without a System One model, the language model answers them in its review. Results appear with the gates on the review page and in the posted scores and review comments.
+
+### `codeotter/checks`
+
+The result is published as `codeotter/checks`:
+
+- **GitHub with the GitHub App installed on the repository**: a check run. It is in progress while the review runs, then completes as `failure` when a blocking custom check failed, `neutral` for changes requested or any other failed gate or check, and `success` otherwise. It carries a summary of scores, blast radius and gates, and one annotation per finding that has a file and line. A review that fails completes the run as `failure` with the model's error.
+- **Everywhere else**: a commit status, set only when custom checks ran. It fails when a Block check fails and passes otherwise, naming the warnings. One commit never gets both.
+
+An existing GitHub App without the `checks: write` permission keeps getting the commit status until you grant it. To stop merges on a failed Block check, add `codeotter/checks` to the required status checks of your branch protection rule.
+
+### Override a failing check
+
+`/override <check name|all> <reason>` in a pull request comment overrides failing custom checks. It works only when **Check overrides** is on in Repository settings (off by default) and **PR comment commands** is on.
+
+- Only a requested reviewer may override, and never the pull request's author. On GitHub, Forgejo and Gitea a requested team's members count; on GitLab, Bitbucket and Azure DevOps only individually requested reviewers do.
+- An override applies to the head commit it was given on: a review of a later commit starts without it.
+- Overrides show on the review page, `codeotter/checks` is published again with them, and the [audit log](/docs/accounts-and-roles#audit-log) records `check.override` (and `check.override.refused` for a refusal).
+
+## `.codeotter.json`
+
+Every key is optional. A key that the file sets wins over the same setting in Repository settings, which shows when the file is in effect.
+
+```json title=".codeotter.json"
+{
+  "pathExclude": ["dist/**", "**/*.generated.ts"],
+  "pathInstructions": [
+    { "path": "src/payments/**", "instructions": "Amounts are integers in cents. Flag floating-point arithmetic." }
+  ],
+  "skipAuthors": ["dependabot[bot]", "*[bot]"],
+  "skipLabels": ["wip"],
+  "checks": [
+    { "name": "Changelog", "instructions": "Does a change to a public API come with a CHANGELOG entry?", "mode": "warn" }
+  ]
+}
+```
+
+| Key | Type |
+| --- | --- |
+| `pathInclude`, `pathExclude` | List of globs |
+| `pathInstructions` | List of `{ "path", "instructions" }` |
+| `reviewDrafts` | `true` or `false` |
+| `skipAuthors`, `skipLabels`, `skipTitleKeywords`, `skipBaseBranches`, `onlyBaseBranches` | List of strings |
+| `checks` | List of `{ "name", "instructions", "mode" }`, where `mode` is `off`, `warn` or `block`. It replaces the checks in Repository settings. |
+
+Unknown keys are ignored. The first 65,536 characters are read, and a file that is not a JSON object is an error whose message starts with `.codeotter.json:`.
+
+By default the file is read from the base repository at the pull request's **base branch**; the [Rules source](#rules-source) setting can also read the head of a same-repository pull request. A pull request, from a fork or not, cannot loosen the rules it is reviewed under.
+
+## Rules source
+
+**Rules source** (Repository settings → Review) picks where `.codeotter.json`, `AGENTS.md` and `CLAUDE.md` are read from:
+
+- **Base branch** (the default): the pull request's base branch.
+- **Head branch (same-repository PRs)**: the head commit of a pull request from the same repository, so you can try a rule change on a branch before it merges.
+
+From the head, CodeOtter takes guidance only. The head's copy of a guide replaces the base's (a guide it deletes is still read from the base), its path instructions are added to the base's, and its checks with a new name and a mode of warn or block are added. Skip rules, `reviewDrafts`, `pathInclude`, `pathExclude` and every existing check always stay the base's, and a head entry that switches a check off, softens it or rewords it is ignored. A fork's head is never read.
+
+When the head's rule files differ from the base's, the review page shows a **rules from head** badge with the commit and the files, and the posted review summary names them.

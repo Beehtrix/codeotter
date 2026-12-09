@@ -1,0 +1,73 @@
+---
+title: Azure DevOps
+description: Review Azure DevOps pull requests, and sign in with Microsoft Entra ID.
+---
+
+Azure DevOps Services (`dev.azure.com`) can sit next to GitHub and the other providers in one installation. Review access and sign-in are separate: you can review Azure DevOps repositories without Microsoft sign-in, and the reverse.
+
+<Callout type="warn" title="Stub-tested, not yet run against live servers">
+The Azure DevOps adapter is tested against a stub of its API. The project roadmap marks it "not yet run against live servers" (2026-11-07). Try it on a test repository first.
+</Callout>
+
+<Steps>
+<Step>
+
+### Connect the organizations
+
+Open **Settings → System → Git providers** and use the gear on the **Azure DevOps** row. The address is fixed (`https://dev.azure.com`), so there is no server field. Save:
+
+- **Organizations**: a comma-separated list, for example `contoso, fabrikam`. CodeOtter reads only these organizations.
+- **Personal access token**: a token that can read the repositories. The dialog notes that the token needs the **Service hooks** scope, because CodeOtter adds service hook subscriptions to each repository you onboard.
+
+Select **Test**. It lists one project in each organization and reports `Connected to Azure DevOps (contoso, fabrikam)`. It does not check that the token can post comments or manage service hooks. Without organizations it fails with `Add the Azure DevOps organizations to read`. Environment defaults are `AZURE_DEVOPS_TOKEN` and `AZURE_DEVOPS_ORGS` (comma-separated).
+
+</Step>
+<Step>
+
+### Enable Microsoft sign-in (optional)
+
+Open **Settings → System → Auth providers** and the settings of the **Microsoft** row. Register an application in Microsoft Entra ID (the **App registrations** link opens the right page) and add the **Redirect URI** shown in the dialog, which is `APP_URL` plus `/auth/callback`. Save the **Application (client) ID**, the client secret and the **Tenant**, either its domain (`contoso.onmicrosoft.com`) or its tenant ID, and turn the row on.
+
+Sign-in covers one directory. People need an invite after the first owner, and Microsoft invites match by email (see [Accounts and roles](/docs/accounts-and-roles)). Set `APP_URL` to CodeOtter's public address. PocketBase is required for sign-in.
+
+</Step>
+<Step>
+
+### Add repositories
+
+Open **Settings → Workspace → Manage repositories**, use **Add repository**, and pick a repository from the list of enabled repositories in the saved organizations. You can also paste `https://dev.azure.com/<org>/<project>/_git/<repo>` or `<org>/<project>/<repo>`.
+
+Adding a repository also adds its service hook subscriptions and removing it removes them (see [Webhooks](/docs/docker-quickstart#webhooks)).
+
+</Step>
+<Step>
+
+### Review
+
+Paste a pull request URL, for example `https://dev.azure.com/contoso/Shop/_git/api/pullrequest/12`, or turn on **Auto-review** in the repository's **Repository settings** (open the repository in the sidebar). CodeOtter posts reviews, inline comments and PR statuses (including `codeotter/checks`) as the token account.
+
+</Step>
+</Steps>
+
+## How it works
+
+- Repository IDs use `azure~<org>/<project>/<repo>` internally. Project and repository names may contain spaces.
+- The diff is built from file contents at the base and the head of the pull request, for the first 300 changed files. Binary files and files over 1,000,000 bytes get no text diff.
+- Each repository gets three service hook subscriptions, for `git.pullrequest.created`, `git.pullrequest.updated` and `ms.vss-code.git-pullrequest-comment-event`. They post to `<APP_URL>/webhooks/azure`. Azure DevOps cannot sign a delivery, so one generated secret travels in the `X-CodeOtter-Secret` header and is checked in constant time. Subscriptions are recognised by URL and repository, so they are never added twice.
+- A delivery is used only as a nudge: CodeOtter trusts the repository name and pull request number from it and reads the pull request again from Azure DevOps. Duplicate deliveries are ignored.
+- **Last delivery** in the Azure DevOps dialog shows `<event> N min ago` or `No delivery since start`. The catch-up poll that covers missed deliveries reads comments on at most 30 active pull requests per repository.
+- The review summary is posted as a closed thread and each inline comment as an active thread. Fixed findings get a reply and the thread is set to `fixed`.
+- Comment commands (`/review`, `/describe`, `/improve`, `/ask`, `/docs`, `/changelog`, `/fix`, `/override`) run only when **PR comment commands** is on (`/override` also needs **Check overrides**). Only members of a **private** project are trusted: public projects take commands from nobody.
+- For `/override`, only individually requested reviewers count; a requested group does not.
+- A reply in a CodeOtter inline thread is answered in the same thread (see [Replies under inline comments](/docs/review-features#replies-under-inline-comments)). It arrives through the `ms.vss-code.git-pullrequest-comment-event` subscription already in place.
+- `/fix stacked` and **Open fix PR** work on Azure DevOps. They push the branch `codeotter/fix-<pr>-<shortsha>`, and pull requests from forks are refused. See [Fix with AI](/docs/review-features#fix-with-ai). A re-run of the same fix needs the force-push permission.
+- Azure DevOps limits a pull request description to 4000 characters. `/describe` writes its summary into the description and stops with `Azure DevOps limits a pull request description to 4000 characters (this one is <n>)` when the result would be longer. A fix pull request opened by CodeOtter has its description cut to 4000 characters.
+
+## Limitations and troubleshooting
+
+- Only Azure DevOps Services at `https://dev.azure.com` is supported. There is no setting for another origin.
+- CodeOtter reads no reactions on Azure DevOps, so thumbs up and down do not feed [learned rules](/docs/review-features#learned-rules).
+- Related repositories need the [Code Search](https://marketplace.visualstudio.com/items?itemName=ms.vss-code-search) extension in the organization. CodeOtter calls it at `almsearch.dev.azure.com` with the same token; without it the repository shows *No code search*.
+- While `APP_URL` is the default `http://localhost:4747`, Azure DevOps cannot deliver service hook events to CodeOtter. Set `APP_URL` to an address Azure DevOps can reach. With **Auto-review** on, the catch-up poll still reviews, only later.
+- If the subscriptions cannot be added (for example the token lacks the **Service hooks** scope), CodeOtter logs a warning and continues; **Last delivery** keeps saying `No delivery since start`.
+- `Azure DevOps is updating this pull request after a push. Retry the review shortly.` means Azure DevOps had not finished preparing the pull request; run the review again.
