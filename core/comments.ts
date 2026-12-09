@@ -9,6 +9,7 @@ import { effort, gateStatus, repoOf, VERDICT } from "./views.ts";
 import type { BlastRadius, ChangedFile, OutsideImpact } from "./diff.ts";
 import type { ScoreKey } from "./engines.ts";
 import type { ReviewBody, ReviewRecord } from "./review.ts";
+import { isTestFile } from "./test-files.ts";
 
 export type ScoresCommentInput = Pick<ReviewRecord, "pr" | "blast" | "review"> & Partial<Pick<ReviewRecord, "gates" | "linkedIssues" | "headSha" | "incremental">>;
 type MermaidInput = { pr: ReviewRecord["pr"]; blast?: Partial<BlastRadius>; review?: Partial<ReviewBody>; outsideDiffImpact?: OutsideImpact };
@@ -146,7 +147,7 @@ function buildBlastMermaid(r: MermaidInput): string {
       if (fileCounter >= maxFilesShown) continue;
       const fid = `F${fileCounter++}`;
       const base = f.path.split("/").pop() || f.path;
-      const isTest = /test|spec|__tests__/i.test(f.path);
+      const isTest = isTestFile(f.path);
       const wChange = walkMap.get(f.path);
       const summaryBit = wChange ? ` · ${cleanMermaidText(wChange, 22)}` : "";
       const role = isTest ? "test" : "file";
@@ -175,7 +176,7 @@ function buildBlastMermaid(r: MermaidInput): string {
     }
   }
 
-  const testCount = b.testFiles ?? files.filter((f) => /test|spec|__tests__/i.test(f.path)).length;
+  const testCount = b.testFiles ?? files.filter((f) => isTestFile(f.path)).length;
   if (testCount > 0) {
     out.push(`  TVERIFY["🧪 ${testCount} Test File(s)<br/>Verifying cohort changes"]:::test`);
     const firstCohort = cohortNodeIds.values().next().value || "PR";
