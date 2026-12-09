@@ -92,11 +92,45 @@ try {
   const flagAsValue = spawn(['--base', '--json']);
   assert.equal(flagAsValue.status, 2, 'a flag where a value belongs exits 2');
   assert.match(flagAsValue.stderr, /Missing value for --base/);
+  // An empty value is a usage error for --base, --diff and --min-score: it used to read as "not
+  // given" (or as a zero score), so `ci --base "$BASE"` with an unset BASE in CI reviewed the
+  // clean working tree and passed the gate without reviewing the branch.
+  const equalsBase = spawn(['ci', '--base=']);
+  assert.equal(equalsBase.status, 2, '--base= exits 2');
+  assert.equal(equalsBase.stderr.trim(), 'Missing value for --base');
+  const emptyBase = spawn(['ci', '-b', '']);
+  assert.equal(emptyBase.status, 2, '-b "" exits 2');
+  assert.equal(emptyBase.stderr.trim(), 'Missing value for --base');
+  const emptyDiffFlag = spawn(['ci', '--diff', '']);
+  assert.equal(emptyDiffFlag.status, 2, '--diff "" exits 2');
+  assert.equal(emptyDiffFlag.stderr.trim(), 'Missing value for --diff');
+  const equalsMinScore = spawn(['ci', '--min-score=', '--diff', emptyDiff]);
+  assert.equal(equalsMinScore.status, 2, '--min-score= exits 2');
+  assert.equal(equalsMinScore.stderr.trim(), 'Missing value for --min-score');
+  // Whitespace counts as empty too: Number(" ") is 0, which used to let every score pass the gate.
+  const spaceMinScore = spawn(['ci', '--min-score', ' ', '--diff', emptyDiff]);
+  assert.equal(spaceMinScore.status, 2, '--min-score " " exits 2');
+  assert.equal(spaceMinScore.stderr.trim(), 'Missing value for --min-score');
+  // Other value flags keep treating "" as "not given": `--model "$MODEL"` must still work.
+  const emptyModel = spawn(['review', '--model', '', '--diff', emptyDiff]);
+  assert.equal(emptyModel.status, 0, 'an empty --model still means "not given"');
   const unknown = spawn(['frobnicate']);
   assert.equal(unknown.status, 2, 'unknown command exits 2');
   assert.match(unknown.stderr, /Unknown command: frobnicate/);
   assert.match(unknown.stderr, /USAGE/, 'help goes to stderr for an unknown command');
   assert.equal(unknown.stdout.trim(), '', 'nothing on stdout for an unknown command');
+  assert.doesNotMatch(unknown.stderr, /did you mean/, 'a word that is not close to a command gets no hint');
+  const typoCommand = spawn(['reveiw']);
+  assert.equal(typoCommand.status, 2, 'a mistyped command exits 2');
+  assert.match(typoCommand.stderr, /Unknown command: reveiw \(did you mean review\?\)/, 'a mistyped command suggests the real command on the same line');
+  assert.match(typoCommand.stderr, /USAGE/, 'help still goes to stderr for a mistyped command');
+  const typoConnect = spawn(['conect']);
+  assert.equal(typoConnect.status, 2, 'conect exits 2');
+  assert.match(typoConnect.stderr, /did you mean connect\?/);
+  const shortWord = spawn(['xy']);
+  assert.equal(shortWord.status, 2, 'a two-letter word exits 2');
+  assert.match(shortWord.stderr, /Unknown command: xy/);
+  assert.doesNotMatch(shortWord.stderr, /did you mean/, 'a one- or two-letter word gets no hint');
   const helpOk = spawn(['help']);
   assert.equal(helpOk.status, 0, 'help exits 0');
   assert.match(helpOk.stdout, /USAGE/, 'help goes to stdout');

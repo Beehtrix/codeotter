@@ -782,6 +782,8 @@ const BOOLEAN_FLAG_SPELLINGS = new Set([
   "--local", "-s", "--staged", "--fail-on-gate", "--post-comment",
   "--json", "-v", "--version", "-h", "--help",
 ]);
+// The documented commands, in the order printHelp() lists them.
+const CLI_COMMANDS = ["tui", "review", "pr", "ci", "mcp", "connect", "disconnect", "help"];
 
 function editDistance(a: string, b: string): number {
   let prev: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -801,6 +803,22 @@ function didYouMean(unknown: string): string | null {
   let bestDistance = 3; // only suggest a flag one or two letters away
   for (const known of [...VALUE_FLAG_SPELLINGS, ...BOOLEAN_FLAG_SPELLINGS]) {
     if (!known.startsWith("--")) continue;
+    const distance = editDistance(unknown, known);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = known;
+    }
+  }
+  return best;
+}
+
+// A close match for a mistyped command. Two-letter words get no hint: `xy` is
+// not a typo of any command, and `pr` is a real command rather than a slip.
+function didYouMeanCommand(unknown: string): string | null {
+  if (unknown.length <= 2) return null;
+  let best: string | null = null;
+  let bestDistance = 3; // only suggest a command one or two letters away
+  for (const known of CLI_COMMANDS) {
     const distance = editDistance(unknown, known);
     if (distance < bestDistance) {
       bestDistance = distance;
@@ -835,19 +853,24 @@ async function main() {
 
   // Value of `--name <value>` (or its alias). The token after the flag must exist and not be another
   // flag; a lone "-" is allowed because `--diff -` means standard input. Missing value → exit 2.
-  function flagValue(name: string, alias: string | null = null): string | null {
+  // `refuseEmpty` makes `--name ""` and `--name=` a usage error too: for `--base`, `--diff` and
+  // `--min-score` an empty value used to read as "not given" (or as a zero score), so a CI variable
+  // that expanded to nothing silently skipped the work. A whitespace-only value counts as empty:
+  // `Number(" ")` is 0, which would disable every quality gate. Flags where "" means "not given"
+  // (for example `--model "$MODEL"`) leave it off.
+  function flagValue(name: string, alias: string | null = null, refuseEmpty = false): string | null {
     let i = argv.indexOf(name);
     if (i === -1 && alias) i = argv.indexOf(alias);
     if (i === -1) return null;
     const value = argv[i + 1];
-    if (value === undefined || (value.startsWith("-") && value !== "-")) {
+    if (value === undefined || (value.startsWith("-") && value !== "-") || (refuseEmpty && value.trim() === "")) {
       console.error(`Missing value for ${name}`);
       process.exit(2);
     }
     return value;
   }
 
-  const minScoreRaw = flagValue("--min-score");
+  const minScoreRaw = flagValue("--min-score", null, true);
   const minScore = minScoreRaw === null ? 60 : Number(minScoreRaw);
   if (!Number.isFinite(minScore) || minScore < 0 || minScore > 100) {
     console.error(`Invalid value for --min-score: expected a number from 0 to 100, got "${minScoreRaw}"`);
@@ -860,7 +883,7 @@ async function main() {
   const flags = {
     local: argv.includes("--local"),
     staged: argv.includes("-s") || argv.includes("--staged"),
-    base: flagValue("--base", "-b"),
+    base: flagValue("--base", "-b", true),
     model: flagValue("--model"),
     provider: flagValue("--provider"),
     key: flagValue("--key"),
@@ -872,7 +895,7 @@ async function main() {
     minScore,
     postComment: argv.includes("--post-comment"),
     json: argv.includes("--json"),
-    diffFile: flagValue("--diff"),
+    diffFile: flagValue("--diff", null, true),
     paths,
   };
 
@@ -1069,7 +1092,8 @@ async function main() {
     return;
   }
 
-  console.error(`${c.red}Unknown command: ${command}${c.reset}`);
+  const commandHint = didYouMeanCommand(command);
+  console.error(`${c.red}Unknown command: ${command}${commandHint ? ` (did you mean ${commandHint}?)` : ""}${c.reset}`);
   printHelp(true);
   process.exit(2);
 }

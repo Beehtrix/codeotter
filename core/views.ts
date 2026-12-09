@@ -1,5 +1,5 @@
 // Server-rendered HTML pages and the home dashboard data.
-import { REPO } from "./config.ts";
+import { defaultRepo } from "./config.ts";
 import { store } from "./store.ts";
 import { openPrs, parsePrUrl, repoLabel, repos } from "./git.ts";
 import { llmConfig } from "./models.ts";
@@ -82,13 +82,13 @@ const I = {
 };
 
 const sidebar = () => `<aside>
-<div class="who"><span class="av"></span>${esc(REPO.split("/")[0])} <span class="pill">Local</span></div>
+<div class="who"><span class="av"></span>${esc(defaultRepo().split("/")[0])} <span class="pill">Local</span></div>
 <div class="grp">General</div>
 <a class="nav on" href="/">${I.puzzle}General${I.chev}</a>
 <a class="sub on" href="/">Reviews</a>
 <a class="sub" href="/#open">Open pull requests</a>
 <hr>
-<a class="nav" href="https://github.com/${esc(REPO)}/pulls">${I.book}GitHub</a>
+<a class="nav" href="https://github.com/${esc(defaultRepo())}/pulls">${I.book}GitHub</a>
 </aside>`;
 
 const page = (title: string, actions: string, body: string) =>
@@ -116,9 +116,9 @@ export async function renderHome() {
     "Reviews",
     `<button class="btn pri" form="f">Review pull request</button>`,
     `<p class="lead">Pull requests reviewed for quality, blast radius and actionable comments.</p>
-    <form class="bar" id="f" action="/score"><input name="pr" placeholder="Paste a pull request URL or number in ${esc(REPO)}" autofocus></form>
+    <form class="bar" id="f" action="/score"><input name="pr" placeholder="Paste a pull request URL or number in ${esc(defaultRepo())}" autofocus></form>
     <div class="tbl"><table><tr><th>Pull request</th><th>Review effort</th><th>Quality</th><th>Blast radius</th><th></th></tr>${rows || `<tr><td colspan=5 class="mut">No reviews yet.</td></tr>`}</table></div>
-    <h4 id="open" style="margin-top:28px">Open pull requests in ${esc(REPO)}</h4>
+    <h4 id="open" style="margin-top:28px">Open pull requests in ${esc(defaultRepo())}</h4>
     <div class="tbl"><table><tr><th>Pull request</th><th>Author</th><th>Size</th><th></th></tr>${open || `<tr><td colspan=4 class="mut">Nothing waiting for review.</td></tr>`}</table></div>`,
   );
 }
