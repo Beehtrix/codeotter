@@ -97,16 +97,20 @@ try {
   // clean working tree and passed the gate without reviewing the branch.
   const equalsBase = spawn(['ci', '--base=']);
   assert.equal(equalsBase.status, 2, '--base= exits 2');
-  assert.match(equalsBase.stderr, /Missing value for --base/);
+  assert.equal(equalsBase.stderr.trim(), 'Missing value for --base');
   const emptyBase = spawn(['ci', '-b', '']);
   assert.equal(emptyBase.status, 2, '-b "" exits 2');
-  assert.match(emptyBase.stderr, /Missing value for --base/);
+  assert.equal(emptyBase.stderr.trim(), 'Missing value for --base');
   const emptyDiffFlag = spawn(['ci', '--diff', '']);
   assert.equal(emptyDiffFlag.status, 2, '--diff "" exits 2');
-  assert.match(emptyDiffFlag.stderr, /Missing value for --diff/);
+  assert.equal(emptyDiffFlag.stderr.trim(), 'Missing value for --diff');
   const equalsMinScore = spawn(['ci', '--min-score=', '--diff', emptyDiff]);
   assert.equal(equalsMinScore.status, 2, '--min-score= exits 2');
-  assert.match(equalsMinScore.stderr, /Missing value for --min-score/);
+  assert.equal(equalsMinScore.stderr.trim(), 'Missing value for --min-score');
+  // Whitespace counts as empty too: Number(" ") is 0, which used to let every score pass the gate.
+  const spaceMinScore = spawn(['ci', '--min-score', ' ', '--diff', emptyDiff]);
+  assert.equal(spaceMinScore.status, 2, '--min-score " " exits 2');
+  assert.equal(spaceMinScore.stderr.trim(), 'Missing value for --min-score');
   // Other value flags keep treating "" as "not given": `--model "$MODEL"` must still work.
   const emptyModel = spawn(['review', '--model', '', '--diff', emptyDiff]);
   assert.equal(emptyModel.status, 0, 'an empty --model still means "not given"');

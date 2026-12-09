@@ -837,14 +837,15 @@ async function main() {
   // flag; a lone "-" is allowed because `--diff -` means standard input. Missing value → exit 2.
   // `refuseEmpty` makes `--name ""` and `--name=` a usage error too: for `--base`, `--diff` and
   // `--min-score` an empty value used to read as "not given" (or as a zero score), so a CI variable
-  // that expanded to nothing silently skipped the work. Flags where "" means "not given" (for
-  // example `--model "$MODEL"`) leave it off.
+  // that expanded to nothing silently skipped the work. A whitespace-only value counts as empty:
+  // `Number(" ")` is 0, which would disable every quality gate. Flags where "" means "not given"
+  // (for example `--model "$MODEL"`) leave it off.
   function flagValue(name: string, alias: string | null = null, refuseEmpty = false): string | null {
     let i = argv.indexOf(name);
     if (i === -1 && alias) i = argv.indexOf(alias);
     if (i === -1) return null;
     const value = argv[i + 1];
-    if (value === undefined || (value.startsWith("-") && value !== "-") || (refuseEmpty && value === "")) {
+    if (value === undefined || (value.startsWith("-") && value !== "-") || (refuseEmpty && value.trim() === "")) {
       console.error(`Missing value for ${name}`);
       process.exit(2);
     }
