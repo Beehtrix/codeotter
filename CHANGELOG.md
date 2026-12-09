@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **An empty value for `--base`, `--diff` or `--min-score` now exits 2.** `codeotter ci --base=`, `ci --base ""`, `ci -b ""`, `ci --diff ""` and `ci --min-score=` used to read the empty string as "not given" (or as the score `0`), so `ci --fail-on-gate --base "$BASE"` with an unset `BASE` in CI reviewed the clean working tree and passed the gate without reviewing the branch. The three flags now exit 2 with the same `Missing value for <flag>` message as a missing value, before any git or model work; other value flags such as `--model "$MODEL"` still treat an empty value as "not given". Thanks @Beehtrix.
+
 ## 0.11.3 (2026-12-09)
 
 Thanks to the contributors in this release: @kartikbhai23, @chenxiaokeng666-prog, @lb1192176991-lab, @Beehtrix, @Furox-Art and @frodo233.

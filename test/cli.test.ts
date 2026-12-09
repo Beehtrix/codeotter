@@ -92,6 +92,24 @@ try {
   const flagAsValue = spawn(['--base', '--json']);
   assert.equal(flagAsValue.status, 2, 'a flag where a value belongs exits 2');
   assert.match(flagAsValue.stderr, /Missing value for --base/);
+  // An empty value is a usage error for --base, --diff and --min-score: it used to read as "not
+  // given" (or as a zero score), so `ci --base "$BASE"` with an unset BASE in CI reviewed the
+  // clean working tree and passed the gate without reviewing the branch.
+  const equalsBase = spawn(['ci', '--base=']);
+  assert.equal(equalsBase.status, 2, '--base= exits 2');
+  assert.match(equalsBase.stderr, /Missing value for --base/);
+  const emptyBase = spawn(['ci', '-b', '']);
+  assert.equal(emptyBase.status, 2, '-b "" exits 2');
+  assert.match(emptyBase.stderr, /Missing value for --base/);
+  const emptyDiffFlag = spawn(['ci', '--diff', '']);
+  assert.equal(emptyDiffFlag.status, 2, '--diff "" exits 2');
+  assert.match(emptyDiffFlag.stderr, /Missing value for --diff/);
+  const equalsMinScore = spawn(['ci', '--min-score=', '--diff', emptyDiff]);
+  assert.equal(equalsMinScore.status, 2, '--min-score= exits 2');
+  assert.match(equalsMinScore.stderr, /Missing value for --min-score/);
+  // Other value flags keep treating "" as "not given": `--model "$MODEL"` must still work.
+  const emptyModel = spawn(['review', '--model', '', '--diff', emptyDiff]);
+  assert.equal(emptyModel.status, 0, 'an empty --model still means "not given"');
   const unknown = spawn(['frobnicate']);
   assert.equal(unknown.status, 2, 'unknown command exits 2');
   assert.match(unknown.stderr, /Unknown command: frobnicate/);
