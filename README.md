@@ -267,6 +267,27 @@ Company and partner sponsorship: **sponsors@codeotter.io**.
 
 ---
 
+## 🤝 Contributors
+
+CodeOtter is built with its contributors. Thank you:
+
+| Contributor | Contributions |
+| :--- | :--- |
+| [@kartikbhai23](https://github.com/kartikbhai23) | Gemini, Groq and DeepSeek in Settings ([#112](https://github.com/dharmeshgurnani/CodeOtter/pull/112)); GitHub CLI install hint for `codeotter pr` ([#113](https://github.com/dharmeshgurnani/CodeOtter/pull/113)) |
+| [@chenxiaokeng666-prog](https://github.com/chenxiaokeng666-prog) | Diff parser fix for hunk lines starting with `--` / `++` ([#110](https://github.com/dharmeshgurnani/CodeOtter/pull/110)); unknown flags and stray arguments exit 2 ([#111](https://github.com/dharmeshgurnani/CodeOtter/pull/111)) |
+| [@lb1192176991-lab](https://github.com/lb1192176991-lab) | Unknown `--provider` names fail fast ([#126](https://github.com/dharmeshgurnani/CodeOtter/pull/126)); `--name=value` flags ([#129](https://github.com/dharmeshgurnani/CodeOtter/pull/129)) |
+| [@Beehtrix](https://github.com/Beehtrix) | JSON answer for an empty diff with `--json` ([#121](https://github.com/dharmeshgurnani/CodeOtter/pull/121)); colours in CI with `FORCE_COLOR` ([#122](https://github.com/dharmeshgurnani/CodeOtter/pull/122)) |
+| [@Furox-Art](https://github.com/Furox-Art) | `--min-score` range check ([#125](https://github.com/dharmeshgurnani/CodeOtter/pull/125)) |
+| [@frodo233](https://github.com/frodo233) | Tests for the PR scorecard comment ([#130](https://github.com/dharmeshgurnani/CodeOtter/pull/130)) |
+
+<p align="center">
+  <a href="https://github.com/dharmeshgurnani/CodeOtter/graphs/contributors"><img src="https://contrib.rocks/image?repo=dharmeshgurnani/CodeOtter" alt="Contributors" /></a>
+</p>
+
+Want to be on this list? Start with a [`good first issue`](https://github.com/dharmeshgurnani/CodeOtter/labels/good%20first%20issue) and [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+---
+
 ## 📄 License & Community
 
 - **License**: Open source under the [GNU AGPL-3.0](LICENSE). Free to self-host, modify and redistribute; anyone who runs a modified version as a network service must publish their changes.
@@ -274,7 +295,3 @@ Company and partner sponsorship: **sponsors@codeotter.io**.
 - **Code of conduct**: [Contributor Covenant 2.1](CODE_OF_CONDUCT.md).
 - **What's next**: [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 - **Issues**: [Report a bug](https://github.com/dharmeshgurnani/CodeOtter/issues/new?template=bug.yml) · [Request a feature](https://github.com/dharmeshgurnani/CodeOtter/issues/new?template=feature.yml) · [Security policy](SECURITY.md)
-
-<p align="center">
-  <a href="https://github.com/dharmeshgurnani/CodeOtter/graphs/contributors"><img src="https://contrib.rocks/image?repo=dharmeshgurnani/CodeOtter" alt="Contributors" /></a>
-</p>

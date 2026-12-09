@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.11.3 (2026-12-09)
+
+Thanks to the contributors in this release: @kartikbhai23, @chenxiaokeng666-prog, @lb1192176991-lab, @Beehtrix, @Furox-Art and @frodo233.
 
 - **Value flags accept the `--name=value` form.** `codeotter ci --min-score=60` now works like `codeotter ci --min-score 60` for every option that takes a value; the word is split at the first `=`, so a value that contains `=` (such as a `--base-url` query string) stays whole. Boolean options with a value, such as `--json=true`, stay unknown options and still exit 2. Thanks @lb1192176991-lab.
 - **`ci --min-score` rejects values outside 0-100.** A typo such as `--min-score 150` used to be accepted and then fail every CI run as if the quality score was too low; the CLI now exits 2 with the valid range before any git or model work. Thanks @Furox-Art.
