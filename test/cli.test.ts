@@ -100,8 +100,7 @@ try {
   assert.doesNotMatch(unknown.stderr, /did you mean/, 'a word that is not close to a command gets no hint');
   const typoCommand = spawn(['reveiw']);
   assert.equal(typoCommand.status, 2, 'a mistyped command exits 2');
-  assert.match(typoCommand.stderr, /Unknown command: reveiw/);
-  assert.match(typoCommand.stderr, /did you mean review\?/, 'a mistyped command suggests the real command');
+  assert.match(typoCommand.stderr, /Unknown command: reveiw \(did you mean review\?\)/, 'a mistyped command suggests the real command on the same line');
   assert.match(typoCommand.stderr, /USAGE/, 'help still goes to stderr for a mistyped command');
   const typoConnect = spawn(['conect']);
   assert.equal(typoConnect.status, 2, 'conect exits 2');
