@@ -76,6 +76,7 @@ export const REPO_RE = /^(?:(?:(?:forgejo|gitea|bitbucket|bitbucketdc)~)?[\w][\w
 // The repository this process serves by default: REPO, else (no other forge configured) the checkout it started in. The
 // checkout is asked on first use, so a local review or `codeotter mcp` never runs gh.
 const repoSetting = process.env.REPO || (FORGE_IDS.some(forgeActive) ? "" : null);
+export const REPO = repoSetting;
 let launchRepo: string | undefined;
 export const defaultRepo = (): string => repoSetting ?? (launchRepo ??= repoFromCwd());
 function repoFromCwd(): string {
