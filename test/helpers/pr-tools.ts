@@ -13,12 +13,14 @@ type Extra = [marker: string, body: string, label: string];
 type InlineCall = { r: { review: { findings: unknown[] } }; repo: string };
 interface Detail { startLine?: number; line: number }
 
-export function loadTools({ answer, body = "Author text.", reflectMin = 0, files = {} }: { answer: string | ((prompt: string) => string); body?: string; reflectMin?: number; files?: Record<string, string> }) {
+// `attribution` is comments.ts's footer line; tests that don't read it get none, and pass the real one to check it.
+export function loadTools({ answer, body = "Author text.", reflectMin = 0, files = {}, attribution = () => "" }: { answer: string | ((prompt: string) => string); body?: string; reflectMin?: number; files?: Record<string, string>; attribution?: () => string }) {
   const calls: { prompts: string[]; comments: { repo: string; extra: Extra[] }[]; bodies: string[]; inline: InlineCall[] } = { prompts: [], comments: [], bodies: [], inline: [] };
   const pr = { url: "https://github.com/acme/shop/pull/7", number: 7, title: "fix totals", body, author: { login: "dev" }, baseRefName: "main", headRefName: "fix", headRefOid: "abc1234", changedFiles: 1, additions: 2, deletions: 1 };
   const diff = "diff --git a/src/cart.js b/src/cart.js\n--- a/src/cart.js\n+++ b/src/cart.js\n@@ -1,2 +1,3 @@\n export function total(items) {\n-  return sum(items);\n+  const t = sum(items);\n+  return t * 1.15;";
   const stubs: Record<string, unknown> = {
     APP_URL: "http://localhost:4747",
+    attribution,
     askModel: async (text: string) => { calls.prompts.push(text); return typeof answer === "function" ? answer(text) : answer; },
     resolvePr: async (url: string) => ({ urlGuess: url, spec: [url] }),
     readPr: async (_u: string, _s: string[], isDiff?: boolean) => (isDiff ? diff : JSON.stringify(pr)),

@@ -1,5 +1,6 @@
 // PR tools (describe, improve, ask, docs, changelog) and comment commands.
 import { APP_URL, IS_SERVER } from "./config.ts";
+import { attribution } from "./comments.ts";
 import { store } from "./store.ts";
 import { createPrComment, forgeId, forgeOf, ghAsApp, ghAsync, isForgeRepo, parsePrUrl, prUrlFor, readPr, repos } from "./git.ts";
 import { askModel, llmConfig } from "./models.ts";
@@ -225,7 +226,7 @@ export async function runPrTool(prUrl: string, id: string, { question = "", acti
   if (!result) throw new Error(`Run ${tool.label} first`);
   if (action === "comment") {
     const pr = { url: prUrl, number: parsePrUrl(prUrl)!.number };
-    const body = `<!-- codeotter:tool:${id} -->\n### 🦦 CodeOtter · ${tool.label}\n\n${result.markdown}\n\n---\n🔗 **[Open on CodeOtter →](${APP_URL}/review?pr=${encodeURIComponent(prUrl)})**`;
+    const body = `<!-- codeotter:tool:${id} -->\n### 🦦 CodeOtter · ${tool.label}\n\n${result.markdown}\n\n---\n🔗 **[Open on CodeOtter →](${APP_URL}/review?pr=${encodeURIComponent(prUrl)})**${attribution()}`;
     // only `extra` is posted, which reads nothing of the PR beyond its URL and number
     await syncPrComments({ pr }, repoOf(pr), { extra: [[`<!-- codeotter:tool:${id} -->`, body, tool.label]] });
     return { ...result, message: "Posted as a PR comment" };
