@@ -1,0 +1,95 @@
+---
+title: Extra review context
+description: Feed reviews Jira and Linear tickets, gitleaks, Semgrep and Trivy results, code from related repositories and an isolated test run.
+---
+
+Beyond the diff, `AGENTS.md` and `CLAUDE.md`, a review can read tickets, run scanners, search other repositories and run your tests. Each source is off until you connect or switch it on.
+
+## Jira and Linear tickets
+
+Connect a tracker under **Settings → System → Issue trackers** (admins and owners). The table has one row per tracker with a **Test** button.
+
+| Tracker | Fields |
+| --- | --- |
+| **Jira** | **Jira URL**, **Account email**, **API token**, **Project keys** (for example `ABC, OPS`). With Jira Cloud, enter the account email and an API token. With Jira Data Center, leave the email empty and use a personal access token. |
+| **Linear** | **API key**, **Team keys** (for example `ENG, OPS`). `linear.app` issue links count without a team key. |
+
+A pull request's title, branch and description are scanned for ticket keys: Jira keys of the configured projects, Linear keys of the configured teams, and `linear.app` issue links. Plain look-alikes such as `UTF-8` or `SHA-256` never match.
+
+Each ticket's title, description and acceptance criteria join the pull request's linked issues. For Jira the criteria come from the field named *Acceptance Criteria*, for Linear from the description's *Acceptance criteria* section. They reach the review prompt, the System One `Issue requirements` gate, the PR comment and the badges on the review page, shown by key (`ABC-123`).
+
+Jira Cloud is read through REST v3, Jira Data Center through REST v2 and Linear through its GraphQL API. Tokens go only to the configured Jira address and `api.linear.app`, redirects are not followed and fetched tickets are cached for five minutes.
+
+## Static analysis
+
+Repository settings has a switch per repository for each scanner:
+
+- **gitleaks**: secrets.
+- **Semgrep**: SAST rules (`p/ci`).
+- **Trivy**: vulnerable dependencies.
+
+A scanner runs on the head text of the pull request's changed files, in a temporary tree. Only results within 3 lines of an added line are kept (for Trivy, a package named on an added line of a changed manifest). The language model then confirms or rejects each result, and confirmed results become findings tagged with the scanner.
+
+Secret values are never put in a prompt, a comment or a stored review. A scanner that is missing, fails or times out is shown under *Static analysis* on the review page and never fails the review.
+
+**Settings → System → Analyzers** lists whether each scanner is on the `PATH` or downloaded, and downloads a pinned release on click: gitleaks 8.30.1 and Trivy 0.76.2 as archives checked against their SHA-256, and Semgrep 1.186.0 into a Python virtual environment.
+
+## Related repositories
+
+**Related repositories** (Repository settings → Review) takes up to 7 other onboarded repositories from the same organization and the same git provider. A review searches them for usages of the symbols the pull request exports, or all changed symbols when it exports none.
+
+| Provider | Code search used |
+| --- | --- |
+| GitHub | GitHub code search through `gh` |
+| GitLab | Blob search |
+| Bitbucket Cloud | Workspace code search |
+| Bitbucket Data Center | The search REST API on the configured server (needs Bitbucket's search server) |
+| Azure DevOps | The Code Search extension, at `almsearch.dev.azure.com` with the same token |
+| Forgejo, Gitea | None: the repository shows as *No code search* |
+
+A Bitbucket Data Center server without search, or an Azure DevOps organization without the Code Search extension, also shows *No code search*.
+
+The search is bounded to 5 symbols, 6 usages per repository and 24 in total, 8 seconds per repository and 20 seconds overall. Results are cached for 30 minutes per related repository and reviewed head commit. A repository that fails or times out is reported without failing the review.
+
+Usages join the language model prompt, the System One state, the blast radius score and the Mermaid diagram, where they appear as outside-repository nodes labelled with their repository. The review page lists them under *Blast radius details*. A developer sees usages only from the repositories assigned to them, and a count for the rest. Posted PR comments carry totals only, with no repository names or code.
+
+## Sandbox run
+
+<Callout type="warn" title="This runs the pull request's code">
+  With **Sandbox run** on, a review runs the repository's setup and test commands against the pull request's code in a
+  container. Turn it on only for repositories where that is acceptable.
+</Callout>
+
+**Sandbox run** is its own section in Repository settings, for admins and owners. It is off by default, and it is shown disabled when `docker version` gets no answer from a Docker daemon. Fields: **image**, **setup command**, **setup network**, **test command**, **test targets** and a **time limit** of 1 to 30 minutes.
+
+When it is on, a review fetches the pull request head on the host (over HTTPS, with the token only in git's environment, redirects refused, and the fetched commit must be the reviewed one), then runs setup and the tests with:
+
+```text
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges
+```
+
+The container runs as a non-root user with 2 CPUs, 2 GB of memory, 256 processes and no host environment. Only the setup step can get network access, and only when an admin turns on **setup network**.
+
+- The commands come only from Repository settings, never from the model, the pull request or `.codeotter.json`.
+- The language model, or System One with a yes/no question per target when there is no language model, picks which of the listed test targets to run. A pick outside the list is dropped.
+- Pass or fail, the exit code, the failed tests (parsed from TAP, Jest/Vitest, pytest, go and cargo output) and the end of the output go to both engines as untrusted evidence, and to a **Sandbox run** section on the review page. A run that cannot start shows its error.
+- A time-out or cancel removes the container and the temporary tree.
+
+### Head fetch per provider
+
+| Provider | Fetched from | Ref | Authorization |
+| :--- | :--- | :--- | :--- |
+| GitHub | `github.com/<owner>/<repo>.git` | `refs/pull/<n>/head`, forks included | GitHub App installation token, else the saved or `gh` token, as `x-access-token` Basic |
+| GitLab | the configured server, target project | `refs/merge-requests/<n>/head`, forks included | token as `oauth2` Basic |
+| Forgejo, Gitea | the configured server, base repository | `refs/pull/<n>/head`, forks included | `token <token>` |
+| Bitbucket Data Center | `<server>/scm/<PROJECT>/<repo>.git` | `refs/pull-requests/<n>/from`, forks included | HTTP access token as Bearer |
+| Bitbucket Cloud | `bitbucket.org`, the fork when there is one | the source branch | access token as `x-token-auth`, API token as `x-bitbucket-api-token-auth` |
+| Azure DevOps | `dev.azure.com`, the fork when there is one | the source branch | PAT as Basic |
+
+Bitbucket Cloud and Azure DevOps keep no pull request refs, so a fork's source branch is fetched from the fork with the same token, which needs read access there. A Bitbucket Cloud workspace or repository access token usually cannot read a fork in another workspace; that run shows git's error. A source branch that moved after the review started fetches a different commit, and the run does not start.
+
+### Host
+
+- The docker CLI and a daemon on the CodeOtter host. The published Docker image has no docker CLI, so a CodeOtter container cannot start sandbox runs as shipped.
+- A server behind a private CA: set `GIT_SSL_CAINFO` (or `GIT_SSL_CAPATH`, `SSL_CERT_FILE`, `SSL_CERT_DIR`) for the CodeOtter process. git gets these and nothing else from the host environment.
+- `CODEOTTER_SANDBOX_DIR`: where runs check out the head (default: the system temp directory). The Docker daemon reads this path for the bind mount, so a CodeOtter container on the host's Docker socket needs a directory mounted at the same path on both sides.

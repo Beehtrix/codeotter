@@ -1,0 +1,190 @@
+---
+title: Review features
+description: Review profiles, smart context, self-check, PR tools, comment commands, Fix with AI, learned rules, Review next and analytics for your pull requests.
+---
+
+## The review dashboard
+
+The review page is a side-by-side 30/70 layout: calibrated **0–100 gauges** on the left; on the right, the streaming **Markdown review**, an **architecture and blast-radius Mermaid diagram** (rendered offline, with a raw-source toggle), cohort file walkthroughs and severity-ranked findings. Re-run scores or the written review independently with one click.
+
+## Context the models see
+
+- **Smart context (outside-diff impact)**: CodeOtter extracts the functions, methods and classes a diff modifies and scans files outside the diff for their callers and importers, so a change cannot silently break an unmodified call site.
+- **Dynamic context**: each code hunk is extended upward to its enclosing function, method or class, read from the PR head (JS/TS, Python, Go, Rust, Java/C#, Kotlin, Swift, Ruby, PHP), and trailing context is cut to one line. Setting: **Repository settings → Review → Context above a change** (Off, 8, 16 default, 32 lines).
+- **Large pull requests**: a diff over the budget is not cut at a character count. Files in the main language go first, then other code, then docs and config, then lockfiles and generated output. A file too big to fit shows its leading hunks (at most half the budget), hunks that only delete lines are dropped, and every file left out is still named with its line counts.
+- **Tickets, static analysis and related repositories**: Jira and Linear tickets, gitleaks, Semgrep and Trivy results, and usages in other onboarded repositories can join the context. See [Extra review context](/docs/review-context).
+- **Rules from the repository**: path filters, path instructions, skip rules, custom pre-merge checks and a `.codeotter.json` file. See [Review rules and checks](/docs/repo-rules).
+
+## Review profile and minimum severity
+
+**Repository settings → Review → Profile** sets how much a review reports:
+
+| Profile | Reports | Max findings | Self-check |
+| --- | --- | --- | --- |
+| Chill | High and medium findings only | 5 | 7 |
+| Balanced (default) | The review as it was before profiles | 8 | 5 |
+| Assertive | Nitpicks included | 12 | 3 |
+
+The profile sets the default **Max findings** and **Self-check** and the model's instructions. A Max findings or Self-check value you moved off the profile's default is kept as set.
+
+**Minimum severity to post** (Nit, Low, Medium or High) filters what CodeOtter publishes: the posted review summary and the inline suggestions carry only findings at or above the minimum. The review page still shows all of them.
+
+## Self-check
+
+After a language model review, a second pass of the same model scores each finding 0–10 against the diff (wrong or unsupported, plausible, certain defect; a wrong suggested fix lowers the score). Findings below the minimum are dropped and the rest are ordered by score, which is shown on each finding. Setting: **Repository settings → Review → Self-check** (Off, 3, 5, 7; the default follows the [profile](#review-profile-and-minimum-severity): 5 with Balanced).
+
+## PR tools
+
+The **Tools** card under the review runs these with the same context, diff budget and guidelines as reviews:
+
+| Tool | What it does |
+| --- | --- |
+| **Describe** | Title, type, summary bullets and a per-file change table. Post it as a comment or apply it to the PR description: CodeOtter's block is replaced on each run and the author's text is kept. |
+| **Ask** | Answers a question about the PR from its diff, naming files and lines, and says what is missing rather than guessing. |
+| **Improve** | Ranked code suggestions, each replacing a line range and labelled (possible issue, security, performance…), filtered by the self-check, posted as committable inline suggestions (multi-line on GitHub). |
+| **Docs** | Doc comments for new or changed functions and classes in the language's convention, as committable suggestions. |
+| **Changelog** | An entry in the format of the repository's own `CHANGELOG.md`, `CHANGES.md` or `HISTORY.md`. CodeOtter never commits to the PR branch. |
+
+## PR comment commands
+
+On by default (**Repository settings → Review → PR comment commands**). A comment whose first line is `/review`, `/describe`, `/improve`, `/ask <question>`, `/docs` or `/changelog` runs that action and replies on the pull request. `/fix [n]` and `/fix stacked` are covered under [Fix with AI](#fix-with-ai), and `/override <check name|all> <reason>` under [Review rules and checks](/docs/repo-rules#override-a-failing-check).
+
+Only people with write-level standing can trigger one, because anyone can comment on a public repository and spend its model budget: owners, members and collaborators on GitHub (`author_association`), write permission on Forgejo, Gitea and Bitbucket, **Developer** access or higher on GitLab, and members of a private project on Azure DevOps. The provider pages have the details: [GitLab](/docs/gitlab), [Bitbucket](/docs/bitbucket), [Azure DevOps](/docs/azure-devops).
+
+### Replies under inline comments
+
+With PR comment commands on, a reply from an owner, member or collaborator (write access on Forgejo and Gitea) under a CodeOtter inline comment gets an answer in the same thread from the language model, given the finding, its diff hunk and the conversation. `@codeotter remember <rule>` saves a team learning. When the model reads a reply as "intentional" or "false positive", it offers the matching `remember` line instead of saving it. CodeOtter never answers its own comments or bots.
+
+Replies work on GitHub, GitLab (diff discussions), Forgejo, Gitea, Bitbucket Cloud, Bitbucket Data Center and Azure DevOps (pull request threads). They are recorded in the [audit log](/docs/accounts-and-roles#audit-log) as comment commands. An existing GitHub App needs the `pull_request_review_comment` event added under the app's **Permissions & events** before replies reach CodeOtter.
+
+## Suggested fixes
+
+Findings carry line-level `:L<line>` anchors and exact `suggestion` replacements, shown as **Suggested Fix** cards with **Copy fix** and **Post inline suggestion to GitHub** (`POST /api/review-suggestions`). Authors can then click **Commit suggestion** on GitHub. Forgejo and Gitea review comments cover one line, so they show the replacement as a code block.
+
+## Fix with AI
+
+Each finding, and the review as a whole, has a self-contained prompt for a coding agent (Claude Code, Codex, Cursor, Copilot agent): the repository, PR, branch, `file:line`, the finding, its diff hunk, the suggested fix and the repository's `AGENTS.md` and `CLAUDE.md`.
+
+- **Copy fix prompt** (per finding) and **Copy prompt for all** are on the review page.
+- Posted review summaries and inline findings carry the prompt in a collapsed "Prompt for AI agents" block. Setting: **Repository settings → Prompt for AI agents**, on by default.
+- `/fix` (or `/fix <n>` for one finding of the posted review): the language model writes a patch for the open findings, each hunk is checked against the PR head in memory, and the ones that apply are posted as committable suggestions. Nothing is pushed to the branch.
+- `/fix stacked`, or **Open fix PR** on the review page (review access to the repository): commits the stored review's suggested changes (open findings that carry a model-written suggestion, nothing else) on a branch `codeotter/fix-<pr>-<shortsha>` made from the PR's head commit, then opens a pull request into the PR's head branch that links back and lists the findings it fixes.
+
+A suggestion that no longer applies, is already in or overlaps another is skipped and listed. The original PR gets a comment with the link, and running the command again updates the open fix pull request. It works for same-repository pull requests only: a fork PR is refused with a comment saying why. It is available on GitHub (as the App bot when installed), GitLab, Forgejo, Gitea and Azure DevOps; Bitbucket Cloud and Data Center are refused. It is recorded in the audit log as `fix.stacked`.
+
+The same prompts are available to coding agents through the [MCP server](/docs/mcp) (`codeotter_get_fix_prompts`).
+
+## Team learnings and accepted fixes
+
+- **Dismiss & remember rule**: dismissing a finding stores a repository learning that is added to future language model and System 1 prompts. A reply with `@codeotter remember <rule>` saves one too.
+- **Accepted fixes**: when a re-review finds that the author applied an earlier CodeOtter suggestion, the fix is remembered, and later reviews look for the same kinds of problems. The 10 most recent are included in reviews; the list (up to 30) is editable.
+
+Both are managed in **Repository settings** (**Settings → Manage repositories → ⚙️**): the accepted fixes under Review, and the **Learnings** table below.
+
+### Learned rules
+
+CodeOtter also learns from how people react to its own inline comments. It reads:
+
+- thumbs up and down: 👍 ❤️ 🎉 🚀 count as up, 👎 😕 as down, on GitHub, GitLab (award emoji), Forgejo and Gitea. Bitbucket and Azure DevOps have no reactions to read;
+- replies the language model reads as "intentional" or "false positive", and `@codeotter remember`;
+- findings a later push fixed;
+- findings dismissed on the review page;
+- findings still open when the pull request closed, which count as ignored.
+
+The signal is read through the PR queue after an auto re-review and when a pull request closes (the close webhooks on GitHub, Forgejo and Gitea, the catch-up poll elsewhere). There is no extra poll. When two or more similar findings are pushed back on, the language model drafts one team rule from them and the replies, and stores it as **suggested**. Nothing is suggested when the model fails or answers with no rule. The language model marks which numbered learning a finding enforces, which is how findings are tied to rules.
+
+**Repository settings → Learnings** lists every rule with its status (`active`, `off`, `locked` or `suggested`) and its counts: Fixed, Ignored, Dismissed and 👍 / 👎. Row actions are Accept, Reject or Remove, Lock or Unlock, and Switch off or on. These settings control the automation:
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| **Auto-promote suggested rules** | Off | Off: rules are only suggested and you accept them. On: a suggested rule is promoted after **Promote after** findings. |
+| **Promote after** | 3 | Findings needed before a suggested rule is promoted (2, 3, 5 or 8). |
+| **Rule health sample** | 5 | Closed findings a rule needs before its health counts (3, 5, 10 or 20). |
+| **Switch off below** | 20% | A rule whose findings are fixed less often than this, over at least the sample, switches off unless it is locked (Never, 10, 20, 30 or 50). |
+
+Automatic switches are written to the audit log as `rule.auto-off` and `rule.auto-on` (actor `auto`), row actions as `rule.update`. CodeOtter keeps the newest 80 findings per repository and clears them when the repository is removed. The [MCP server](/docs/mcp) returns the rules through `codeotter_get_learned_rules`.
+
+## Incremental delta reviews
+
+Re-reviewing a pull request runs an incremental, commit-by-commit review (`prevSha → headSha`) of the new commits and tracks which earlier findings were resolved.
+
+### Resolve fixed comments
+
+On a re-review, CodeOtter's own inline comments that the push since fixed are resolved. A finding the re-review no longer reports is checked against the delta diff (a yes/no answer from System One, or the language model), and only the ones judged fixed are touched. What happens depends on the git server:
+
+| Git server | What CodeOtter does |
+| --- | --- |
+| GitHub | Resolves the review thread, or replies when the token may not resolve it. |
+| GitLab | Resolves the diff discussion, or replies when the token may not. |
+| Bitbucket Cloud | Resolves the comment. |
+| Bitbucket Data Center | Resolves the thread (8.9 and later; replies on older versions). |
+| Azure DevOps | Replies and sets the thread to fixed. |
+| Forgejo, Gitea | These have no resolve API: one PR comment lists the fixed findings. |
+
+Setting: **Resolve fixed comments** in Repository settings, on by default and active while inline suggestions are posted.
+
+## Posting to the pull request
+
+**Post scores on PR**, **Add PR review as a comment** and **Post inline suggestions** are on by default and publish scorecards, review summaries and committable fixes. Comments are **updated in place** on each run instead of piling up. Findings below the [minimum severity](#review-profile-and-minimum-severity) are left out of what is posted.
+
+With a GitHub App and its private key stored (**Create app** saves both), comments, inline reviews, triage commit statuses, PR description updates and command reactions are posted as `<app>[bot]`. A repository the app is not installed on keeps posting as the saved token, `GH_TOKEN` or the `gh` login. The GitHub row under **Settings → System → Git providers** shows who posts. The `codeotter/checks` result is a GitHub check run where the App is installed: see [Review rules and checks](/docs/repo-rules#custom-pre-merge-checks).
+
+## Review next
+
+Home opens with a ranked table of the active organization's open pull requests, from every connected git server and scoped to the repositories the viewer may see. The same list is served as `GET /api/review-next?org=`, and to coding agents by the [MCP server](/docs/mcp) (`codeotter_review_next`).
+
+The priority is plain arithmetic over stored model output and the pull request itself. Nothing is scored again for it:
+
+| Term | Points |
+| --- | --- |
+| Correctness risk (the newer of fast triage and the last review) | 0.4 × risk |
+| Blast radius (same source) | 0.2 × blast radius |
+| Each failed blocking gate | +12 (3 counted) |
+| Each failed warn gate | +8 (3 counted) |
+| Changes requested / approved | +10 / −10 |
+| Waiting since the last update | +6 per day, at most 30 |
+| Over the review SLA | +15 |
+| At 75% of the review SLA | +8 |
+| No reviewer requested | +10 |
+| 50 changed lines or fewer | +5 |
+| More than 1,000 changed lines | −5 |
+| Draft | −40 |
+
+Hover the **Priority** cell to see the terms that add up to it. A pull request with no triage or review shows *unscored* and ranks by waiting time; scores from an older commit carry `*`.
+
+Related pull requests share a **Group** and sit together, ordered by the group's top priority: the same linked issue or Jira or Linear ticket, a base that is another open PR's head, or a shared branch prefix such as `feat/auth-1` and `feat/auth-2`.
+
+### Reviewers
+
+Each row has a **Reviewers** column, read from the pull request list the git server already returns (no extra request per pull request):
+
+| Git server | Pending requests | Who has reviewed |
+| --- | --- | --- |
+| GitHub | Requested users and teams | Latest review per person |
+| Forgejo, Gitea | Requested users and teams | Not in the list |
+| Bitbucket Cloud | Reviewers who have not approved or requested changes | Participants who approved or requested changes |
+| Bitbucket Data Center | Reviewers still *unapproved* | Reviewers who approved or marked *needs work* |
+| Azure DevOps | Reviewers (and groups) with no vote | Reviewers who voted |
+| GitLab | Assigned reviewers (all, the list does not say who reviewed) | Not in the list |
+
+CodeOtter's own inline-suggestion reviews and the author's own reviews do not count. Pending requests show as a blue badge, completed reviews green. A non-draft pull request with no reviewer requested and none reviewed shows *no reviewer* and gets +10. On Forgejo and Gitea a reviewer who has answered leaves the request list, so a pull request whose reviewers have all answered also reads as *no reviewer*.
+
+**Suggested reviewers** (Repository settings → **Review queue**, one login per line) are shown next to *no reviewer*. CodeOtter does not request them on the git server.
+
+The **Reviewer** picklist above the table filters it to pull requests waiting on one reviewer's request, or to those with **No reviewer**. The API takes the same filter: `GET /api/review-next?org=&reviewer=<login>` (`~none` for no reviewer), and `codeotter_review_next` takes a `reviewer` argument. Below it, **Reviewer workload** counts pending requests per reviewer, with how many are at risk or overdue and the oldest one.
+
+### Review SLA
+
+The review SLA is the time from opening to the first review. Set **Review SLA (hours)** under **Settings → Workspace → Review queue**, per organization (0 turns it off). A repository can override it under Repository settings → **Review queue**: leave it empty to use the organization's, or enter 0 to switch it off for that repository. The workspace page lists every repository of the organization with its SLA and suggested reviewers.
+
+An open, non-draft pull request with no review yet is *at risk* (amber) from 75% of the SLA and *overdue* (red) past it. A submitted review stops the clock where the git server reports reviews (GitHub, Bitbucket, Azure DevOps). The sidebar's **Home** item shows the active organization's overdue and at-risk counts, and the Waiting for review card on Home names them. There is no email or chat notification.
+
+## Analytics
+
+**Analytics** (in the sidebar, under Home) reports on finished reviews of the active organization over the last 7, 30 or 90 days. Developers see only their assigned repositories. The same data is served as `GET /api/analytics?org=&days=7|30|90`.
+
+Every finished review records an event: the language model's input and output tokens (as Anthropic, OpenAI-compatible and OpenRouter responses report them), estimated cost, duration, findings by severity, gate results, inline suggestions posted and suggestions the author applied. Suggestions posted from the review page and findings dismissed into learnings are recorded too. The cost is the provider's own figure when it sends one, otherwise a per-model price table; local models count as $0, and unknown hosted models are counted in tokens only.
+
+The report shows totals (reviews, pull requests, findings, acceptance rate, tokens, cost and review time), review volume per day (per week for 90 days), a per-repository table, review times, findings by severity and gate failures.
+
+**Review times** lists, per repository, the pull requests merged in the period with the median time from opening to the first review and to merge. They come from the repository's 50 most recently merged pull requests (one list request per repository, cached for ten minutes). Time to first review needs dated reviews, which only GitHub's list carries. Bitbucket Cloud reports no merge time, so its last update stands in. A repository whose server cannot be read shows *unavailable*. Events are stored in a PocketBase `analytics` collection, or in `analytics.jsonl` in file-storage mode.

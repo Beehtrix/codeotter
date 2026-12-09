@@ -1,0 +1,71 @@
+---
+title: GitLab
+description: Review GitLab merge requests and sign in with GitLab, on gitlab.com or a self-managed server.
+---
+
+GitLab can sit next to GitHub and the other providers in one installation. Review access and sign-in are separate: you can review GitLab projects without GitLab sign-in, and the reverse.
+
+<Callout type="warn" title="Stub-tested, not yet run against a live server">
+The GitLab adapter is tested against a stub of the GitLab API. The project roadmap marks it "not yet run against a live server" (2026-11-20). Try it on a test project first.
+</Callout>
+
+<Steps>
+<Step>
+
+### Connect the server
+
+Open **Settings → System → Git providers** and use the gear on the **GitLab** row. Save the server origin (`https://gitlab.com`, or for example `https://gitlab.example.com`) and an access token, then select **Test**.
+
+**Test** reads the token's own user and reports `Connected to GitLab as <username>`. It does not check that the token can post comments or manage hooks.
+
+With this token CodeOtter reads the project, posts merge request notes and discussions, sets commit statuses and registers a project hook, so the token account needs enough access for each of them. The project picker lists only non-archived projects where the account has **Developer** access or higher. Environment defaults are `GITLAB_URL` and `GITLAB_TOKEN`.
+
+</Step>
+<Step>
+
+### Enable GitLab sign-in (optional)
+
+Open **Settings → System → Auth providers** and the settings of the **GitLab** row. Create an OAuth application on your GitLab server (the **Create OAuth app** link opens `<server>/-/user_settings/applications`) and register the callback shown in the dialog, which is `APP_URL` plus `/auth/callback`, typically `https://codeotter.example.com/auth/callback`. Save its client ID and secret and turn the row on.
+
+The row stays disabled until the GitLab server is saved under **Git providers**. Set `APP_URL` to CodeOtter's public address. PocketBase is required for sign-in. The first account to sign in becomes the owner; after that, people need an invite, and GitLab invites match by username (see [Accounts and roles](/docs/accounts-and-roles)).
+
+</Step>
+<Step>
+
+### Add repositories
+
+Open **Settings → Workspace → Manage repositories**, use **Add repository**, and pick a project or paste its full URL. If the token cannot reach it, the add fails with `Cannot access …: check the name and GitLab credentials`.
+
+Adding a project also registers a project hook (see below). Removing the project removes the hook.
+
+</Step>
+<Step>
+
+### Review
+
+Paste a merge request URL, for example `https://gitlab.example.com/group/project/-/merge_requests/12`, or turn on **Auto-review** in the project's **Repository settings** (open the project in the sidebar). CodeOtter posts merge request reviews, inline suggestions and commit statuses (including `codeotter/checks`) as the token account.
+
+</Step>
+</Steps>
+
+## How it works
+
+- Repository IDs use `gitlab~group[/subgroup…]/project` internally, and API organization scopes use `?org=gitlab~group`. Nested groups are supported.
+- Merge request URLs keep the real host and the `/-/merge_requests/<n>` path.
+- CodeOtter fetches each merge request head from `refs/merge-requests/<n>/head` over HTTPS with the saved token.
+- The project hook is created with merge request events and note events on, push events off and SSL verification on. It points to `<APP_URL>/webhooks/gitlab` and carries one generated secret, sent back as `X-Gitlab-Token` and checked in constant time. The hook is recognised by its URL, so it is never registered twice.
+- A delivery is used only as a nudge: CodeOtter trusts the project name and merge request number from it and reads the merge request again from GitLab. Duplicate deliveries are ignored.
+- **Last delivery** in the GitLab dialog (**Settings → System → Git providers**) shows `<event> N min ago` or `No delivery since start`. A hook counts as healthy for 10 minutes after a delivery.
+- A catch-up poll covers missed deliveries. It runs only while **Auto-review** is on for some repository (or fast triage is on): every 2 minutes for a provider without a recent delivery, every 15 minutes once its hook is healthy. A failed review is retried up to 3 times, 10 minutes apart.
+- Comment commands (`/review`, `/describe`, `/improve`, `/ask`, `/docs`, `/changelog`, `/fix`, `/override`) are accepted from project members with **Developer** access or higher, and only when **PR comment commands** is on (`/override` also needs **Check overrides**). Replies in a CodeOtter diff discussion are answered when **PR comment commands** is on.
+- For `/override`, only individually requested reviewers count; a requested group does not.
+- Fixed findings are resolved by resolving their discussions. Thumbs up and down on CodeOtter's comments are read as award emoji for [learned rules](/docs/review-features#learned-rules).
+- `/fix stacked` and **Open fix PR** work on GitLab. They push the branch `codeotter/fix-<pr>-<shortsha>`; merge requests from forks are refused. See [Fix with AI](/docs/review-features#fix-with-ai).
+- OAuth sign-in uses PKCE against `<server>/oauth/authorize` and `<server>/oauth/token`.
+
+## Limitations and troubleshooting
+
+- Server origins with a path (`https://example.com/gitlab`) are not accepted.
+- While `APP_URL` is the default `http://localhost:4747`, a GitLab server on another machine cannot deliver webhooks. Set `APP_URL` to an address GitLab can reach, with a certificate GitLab trusts (hook SSL verification is on). With **Auto-review** on, the catch-up poll still reviews, only later.
+- If the hook cannot be registered (for example the token may not manage project hooks), CodeOtter logs a warning and continues; **Last delivery** keeps saying `No delivery since start`.
+- `GitLab is updating this merge request after a push. Retry the review shortly.` means GitLab had not finished preparing the merge request; run the review again.

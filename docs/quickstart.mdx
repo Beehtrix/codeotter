@@ -1,0 +1,146 @@
+---
+title: Quickstart
+description: Review your first diff with one npx command on Node 22.18+, or run the web app from a clone with pnpm.
+---
+
+CodeOtter runs two ways. The **npm package** gives you the command line, the terminal UI and the MCP server with one `npx` command: no clone and no build. The **web app** (dashboard, pull request sidebar, Settings) runs from a clone, as shown below, or from [Docker](/docs/docker-quickstart).
+
+## Run it from npm
+
+You need **Node 22.18 or later**. The npm package does not include the web app.
+
+```bash
+npx -y codeotter --version
+```
+
+This prints the installed version, for example `codeotter v0.11.1`. CodeOtter keeps its data and `.env` in `~/.codeotter`.
+
+### Review your first diff
+
+A fresh install has no model, so name one on the first review. Run it in a git repository with uncommitted changes (add `--staged` for staged changes, or `--base main` to compare with a branch):
+
+<Tabs items={['Hosted model', 'Local model (Ollama)']}>
+<Tab value="Hosted model">
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+npx -y codeotter review --provider anthropic --model claude-sonnet-5-5
+```
+
+`--provider` also takes `openai`, `gemini`, `minimax`, `openrouter`, `groq` and `deepseek`, with the key in `OPENAI_API_KEY`, `GEMINI_API_KEY`, `MINIMAX_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY` or `DEEPSEEK_API_KEY` (see [BYOK provider config](/docs/byok-config)). With no key, the error names the variable to set.
+
+</Tab>
+<Tab value="Local model (Ollama)">
+
+```bash
+ollama pull qwen2.5-coder
+npx -y codeotter review --provider ollama
+```
+
+This talks to Ollama at `http://localhost:11434/v1` and uses `qwen2.5-coder:latest`. Pass `--base-url` or `--model` to use another endpoint or model; `OLLAMA_HOST` is also read, in Ollama's own format (`127.0.0.1:11434`). If nothing answers, the error names the address and the next step (`ollama serve`).
+
+</Tab>
+</Tabs>
+
+The scorecard shows six 0–100 gauges, a summary and a file walkthrough. With only a language model, the model writes the scores and no merge gates are reported. Calibrated scores and the gates need a System One model (see [How it works: the dual engine](/docs/dual-engine)).
+
+### Add it to your editor (MCP)
+
+Add this to the MCP settings of Claude Code, Cursor or another MCP client that uses the `mcpServers` format. The client starts the server over stdio when it needs it:
+
+```json
+{
+  "mcpServers": {
+    "codeotter": {
+      "command": "npx",
+      "args": ["-y", "codeotter", "mcp"]
+    }
+  }
+}
+```
+
+In Codex, run `codex mcp add codeotter -- npx -y codeotter mcp` instead.
+
+The MCP tools take their model from the installation, not from flags, so put one in `~/.codeotter/.env`. This example points at the local Ollama model from the tab above and needs no key:
+
+```bash
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=qwen2.5-coder:latest
+```
+
+`LLM_BASE_URL` is any OpenAI-compatible endpoint. A hosted one, such as OpenRouter (`https://openrouter.ai/api/v1`), also needs `LLM_API_KEY`. CodeOtter sends `temperature: 0.2` on this route, except to Claude 5, OpenAI GPT-5 and later, and o-series model ids, which refuse it. Without a model, a review tool call fails with `No model configured`. The [MCP page](/docs/mcp) lists the tools.
+
+## Run the web app from a clone
+
+You need **Node 22.18 or later** and **pnpm**. For GitHub repositories, authenticate the **GitHub CLI** (`gh auth status`). Forgejo and Gitea use their REST APIs and do not need `gh`.
+
+<Steps>
+<Step>
+
+### Clone the repository
+
+```bash
+git clone https://github.com/dharmeshgurnani/CodeOtter.git
+cd CodeOtter
+pnpm install
+```
+
+</Step>
+<Step>
+
+### Start CodeOtter
+
+<Tabs items={['Development', 'Production', 'Production + PocketBase']}>
+<Tab value="Development">
+
+```bash
+pnpm dev
+```
+
+Starts the backend, PocketBase and the Vite dev server with HMR. Open `http://localhost:3000` (proxied to `:4747`). Set `PORT` to use another port.
+
+</Tab>
+<Tab value="Production">
+
+```bash
+pnpm build
+pnpm start
+```
+
+Builds the frontend, then serves CodeOtter on `http://localhost:4747`.
+
+</Tab>
+<Tab value="Production + PocketBase">
+
+```bash
+pnpm build
+pnpm co:start
+```
+
+Production mode with PocketBase started by `bin/start.sh`. It needs a `pocketbase` binary on your `PATH` or in the clone's `.pb/` folder. This is what the Docker image runs.
+
+</Tab>
+</Tabs>
+
+</Step>
+<Step>
+
+### Review a pull request
+
+1. Paste a GitHub, Forgejo or Gitea PR URL, or pick one of your repositories in the sidebar.
+2. Choose a provider under **Settings → System → Model provider** (see [BYOK provider config](/docs/byok-config)), or download an offline model under **Settings → System → Local models** (see [Local GGUF & sidecars](/docs/local-gguf-sidecar)).
+3. Get a calibrated review in seconds, or query `/api/score?pr=<url|number>` for JSON.
+
+</Step>
+</Steps>
+
+<Callout title="Zero-config storage">
+  PocketBase is detected and started locally for authentication and persistent storage. To customise superuser
+  credentials or model keys, create a `.env` file from `.env.example`.
+</Callout>
+
+## Next steps
+
+- Deploy for your team with [Docker](/docs/docker-quickstart).
+- Connect [Forgejo](/docs/forgejo) or [Gitea](/docs/gitea) next to GitHub.
+- Review from your terminal with the [CLI](/docs/cli).

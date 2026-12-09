@@ -9,4 +9,4 @@ Closes #
 - [ ] `pnpm test` passes; `cd web && pnpm build` passes if `web/` changed
 - [ ] CHANGELOG line under Unreleased
 - [ ] ROADMAP updated, if a roadmap item moved
-- [ ] Docs PR in [codeotter-docs](https://github.com/dharmeshgurnani/codeotter-docs) for behaviour changes: <!-- link -->
+- [ ] `docs/` updated for behaviour changes (see [docs/README.md](../docs/README.md))
