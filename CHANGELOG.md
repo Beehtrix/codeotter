@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **A mistyped command suggests the command it meant.** `codeotter reveiw` printed only `Unknown command: reveiw`; it now prints `Unknown command: reveiw (did you mean review?)`, then the help, and still exits 2. The hint uses the same one-or-two-letters-away rule as the flag hint and only names a documented command (`tui`, `review`, `pr`, `ci`, `mcp`, `connect`, `disconnect`, `help`), so a word that is not close to one (`frobnicate`) or a one- or two-letter word (`xy`) gets no hint.
+
 ## 0.11.3 (2026-12-09)
 
 Thanks to the contributors in this release: @kartikbhai23, @chenxiaokeng666-prog, @lb1192176991-lab, @Beehtrix, @Furox-Art and @frodo233.
