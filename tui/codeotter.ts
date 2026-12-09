@@ -782,6 +782,8 @@ const BOOLEAN_FLAG_SPELLINGS = new Set([
   "--local", "-s", "--staged", "--fail-on-gate", "--post-comment",
   "--json", "-v", "--version", "-h", "--help",
 ]);
+// The documented commands, in the order printHelp() lists them.
+const CLI_COMMANDS = ["tui", "review", "pr", "ci", "mcp", "connect", "disconnect", "help"];
 
 function editDistance(a: string, b: string): number {
   let prev: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -801,6 +803,22 @@ function didYouMean(unknown: string): string | null {
   let bestDistance = 3; // only suggest a flag one or two letters away
   for (const known of [...VALUE_FLAG_SPELLINGS, ...BOOLEAN_FLAG_SPELLINGS]) {
     if (!known.startsWith("--")) continue;
+    const distance = editDistance(unknown, known);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = known;
+    }
+  }
+  return best;
+}
+
+// A close match for a mistyped command. Two-letter words get no hint: `xy` is
+// not a typo of any command, and `pr` is a real command rather than a slip.
+function didYouMeanCommand(unknown: string): string | null {
+  if (unknown.length <= 2) return null;
+  let best: string | null = null;
+  let bestDistance = 3; // only suggest a command one or two letters away
+  for (const known of CLI_COMMANDS) {
     const distance = editDistance(unknown, known);
     if (distance < bestDistance) {
       bestDistance = distance;
@@ -1074,7 +1092,8 @@ async function main() {
     return;
   }
 
-  console.error(`${c.red}Unknown command: ${command}${c.reset}`);
+  const commandHint = didYouMeanCommand(command);
+  console.error(`${c.red}Unknown command: ${command}${commandHint ? ` (did you mean ${commandHint}?)` : ""}${c.reset}`);
   printHelp(true);
   process.exit(2);
 }
