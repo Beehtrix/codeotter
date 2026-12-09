@@ -1,6 +1,7 @@
 // Pull request comment bodies: scores, review and the blast-radius diagram.
 import { APP_URL } from "./config.ts";
 import { HOTSPOTS } from "./diff.ts";
+import { isTestFile } from "./test-files.ts";
 import { issueLabel } from "./context.ts";
 import { deriveSuggestionFromDetail, S1_SCORES } from "./engines.ts";
 import { allFindingsPrompt, promptDetails } from "./fix.ts";
@@ -146,7 +147,7 @@ function buildBlastMermaid(r: MermaidInput): string {
       if (fileCounter >= maxFilesShown) continue;
       const fid = `F${fileCounter++}`;
       const base = f.path.split("/").pop() || f.path;
-      const isTest = /test|spec|__tests__/i.test(f.path);
+      const isTest = isTestFile(f.path);
       const wChange = walkMap.get(f.path);
       const summaryBit = wChange ? ` · ${cleanMermaidText(wChange, 22)}` : "";
       const role = isTest ? "test" : "file";
@@ -175,7 +176,7 @@ function buildBlastMermaid(r: MermaidInput): string {
     }
   }
 
-  const testCount = b.testFiles ?? files.filter((f) => /test|spec|__tests__/i.test(f.path)).length;
+  const testCount = b.testFiles ?? files.filter((f) => isTestFile(f.path)).length;
   if (testCount > 0) {
     out.push(`  TVERIFY["🧪 ${testCount} Test File(s)<br/>Verifying cohort changes"]:::test`);
     const firstCohort = cohortNodeIds.values().next().value || "PR";

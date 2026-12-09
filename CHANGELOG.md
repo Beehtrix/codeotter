@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Files such as `src/latest.ts` are no longer counted as tests.** Test detection now matches test directories, test file names and test class names, not any path containing `test` or `spec`, so the review diagram, blast radius and Smart Context callers report the right counts.
+
 - **The documentation now lives in this repository.** The pages of [docs.codeotter.io](https://docs.codeotter.io) moved from the codeotter-docs repository to [`docs/`](docs/), so a behaviour change and its docs land in one pull request and anyone can fix a page here. Pages are Fumadocs MDX; [docs/README.md](docs/README.md) lists the components you can use, and the **Docs check** workflow rejects anything that would run code at build time. Merged changes publish to the site automatically.
 - **`.env.example` lists the variables a new user needs.** It now also carries `LLM_BASE_URL`, the provider keys the CLI picks up on its own, `OLLAMA_HOST`, the GitHub, Forgejo, Bitbucket and Azure DevOps tokens, and the server and CLI settings, each commented out under a group header with a one-line explanation, so copying the file to `.env` changes no default. The file now ends with a newline.
 - **A mistyped command suggests the command it meant.** `codeotter reveiw` printed only `Unknown command: reveiw`; it now prints `Unknown command: reveiw (did you mean review?)`, then the help, and still exits 2. The hint uses the same one-or-two-letters-away rule as the flag hint and only names a documented command (`tui`, `review`, `pr`, `ci`, `mcp`, `connect`, `disconnect`, `help`), so a word that is not close to one (`frobnicate`) or a one- or two-letter word (`xy`) gets no hint.
