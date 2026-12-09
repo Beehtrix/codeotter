@@ -117,20 +117,37 @@ function addUsage(u: unknown, inKeys: string[], outKey: string) {
 
 // One prompt in, text out. Anthropic uses the Messages API; everyone else is OpenAI chat/completions.
 // <ask-model>
+// A server that does not answer makes fetch reject with the bare "fetch failed"; the reason is on its cause (on a dual-stack host only in
+// cause.errors). Name the address, the reason and the next step. Anything else (timeout, abort, URL error) passes through unchanged.
+// The new error has no cause: the web reply would append it, "(fetch failed)", to the text.
+function unreachable(e: unknown, label: string, base: string, provider: string): unknown {
+  if (!(e instanceof Error) || e.message !== "fetch failed") return e;
+  const cause = (typeof e.cause === "object" && e.cause ? e.cause : {}) as { code?: unknown; message?: unknown; errors?: unknown };
+  const nested = Array.isArray(cause.errors) ? (cause.errors as { code?: unknown }[]).find((x) => typeof x?.code === "string" && x.code) : undefined;
+  const code = typeof cause.code === "string" && cause.code ? cause.code : typeof nested?.code === "string" ? nested.code : "";
+  // undici's own errors, except its connect timeout, mean the server was reached (no answer in time, or it closed the connection): keep fetch's error.
+  if (code.startsWith("UND_ERR_") && code !== "UND_ERR_CONNECT_TIMEOUT") return e;
+  const why = code === "ECONNREFUSED" ? "connection refused" : code === "ENOTFOUND" || code === "EAI_AGAIN" ? "host not found" : code || (typeof cause.message === "string" && cause.message) || "no response";
+  const next = provider === "ollama" ? `Is Ollama running? Start it with "ollama serve", or check the address.` : /localhost|127\.0\.0\.1/.test(base) ? "Start the model server, or check the base URL." : "Check the base URL and the network connection.";
+  return new Error(`Cannot connect to ${label} at ${base}: ${why}. ${next}`);
+}
 export async function askModel(prompt: string, c: LlmConfig): Promise<string> {
   if (!c.model) throw new Error("No model configured: open Settings");
   if (c.local && !c.enabled) throw new Error(`${c.local.label} is not downloaded: open Settings / Local models`);
   if (!c.local && !c.apiKey && !PROVIDERS[c.provider]?.noKey && !/localhost|127\.0\.0\.1/.test(c.baseUrl)) throw new Error(`No API key for ${PROVIDERS[c.provider]?.label || c.provider}: open Settings`);
   const base = c.local ? `http://127.0.0.1:${await ensureSidecar(c.local)}/v1` : c.baseUrl.replace(/\/+$/, "");
+  const send = async (url: string, init: RequestInit): Promise<Response> => {
+    try { return await fetch(url, init); } catch (e) { throw unreachable(e, c.local?.label || PROVIDERS[c.provider]?.label || c.provider, base, c.provider); }
+  };
   if (c.api === "codereviewer") {
     // No chat endpoint: the test sends one hunk through /v1/review and reports the comment.
-    const res = await fetch(`${base}/review`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hunks: [{ file: "src/math.js", diff: [" function add(a, b) {", "-  return a + b;", "+  return a - b;", " }", ""].join("\n") }] }), signal: AbortSignal.timeout(300000) });
+    const res = await send(`${base}/review`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ hunks: [{ file: "src/math.js", diff: [" function add(a, b) {", "-  return a + b;", "+  return a - b;", " }", ""].join("\n") }] }), signal: AbortSignal.timeout(300000) });
     if (!res.ok) throw new Error(`CodeReviewer ${res.status}: ${(await res.text()).slice(0, 300)}`);
     const { comments } = (await res.json()) as { comments?: { comment?: unknown }[] };
     return `OK: ${String(comments?.[0]?.comment || "").trim() || "(no comment)"}`;
   }
   if (c.api === "anthropic") {
-    const res = await fetch(`${base}/v1/messages`, {
+    const res = await send(`${base}/v1/messages`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": c.apiKey, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({ model: c.model, max_tokens: 16000, ...(/^claude-(opus|sonnet|fable)-5/.test(c.model) ? { output_config: { effort: "high" } } : {}), messages: [{ role: "user", content: prompt }] }),
@@ -148,7 +165,7 @@ export async function askModel(prompt: string, c: LlmConfig): Promise<string> {
   // refuse sampling parameters (HTTP 400), so refusesTemperature() ids get no temperature. Claude 3.x ids put the version first
   // (claude-3-5-sonnet), so they match neither test and keep the body they had.
   const claude4Plus = /(^|\/)claude-(opus|sonnet|haiku|fable)-\d/.test(c.model);
-  const res = await fetch(`${base}/chat/completions`, {
+  const res = await send(`${base}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(c.apiKey ? { authorization: `Bearer ${c.apiKey}` } : {}) },
     body: JSON.stringify({ model: c.model, ...(claude4Plus ? { max_tokens: 16000 } : {}), ...(refusesTemperature(c.model) ? {} : { temperature: c.temperature ?? 0.2 }), messages: [{ role: "user", content: prompt }] }),

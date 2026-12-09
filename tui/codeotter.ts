@@ -280,6 +280,28 @@ const KNOWN_PROVIDERS = [
   "custom",
 ];
 
+// OLLAMA_HOST in Ollama's own format: host[:port] with or without a scheme, no /v1 (Ollama's default port is 11434; a scheme with no port is 80/443).
+// The CLI talks to Ollama's OpenAI-compatible route, so this returns the base URL ending in /v1. 0.0.0.0 is a bind address: reach it as 127.0.0.1.
+// A value that is not a URL comes back as given, and fetch names it in its own error.
+function ollamaBaseUrl(value: string | undefined): string {
+  const raw = (value || "").trim();
+  if (!raw) return "http://localhost:11434/v1";
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw);
+  try {
+    const url = new URL(scheme ? raw : `http://${raw}`);
+    // URL drops a default port ("host:80" reads as no port), so ask the text whether one was given.
+    if (!scheme && !/:\d+$/.test(raw.split(/[/?#]/)[0])) url.port = "11434";
+    if (url.hostname === "0.0.0.0") url.hostname = "127.0.0.1";
+    const path = url.pathname.replace(/\/+$/, "");
+    url.pathname = path.endsWith("/v1") ? path : `${path}/v1`;
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  } catch {
+    return raw;
+  }
+}
+
 function resolveModelConfig(flags: ModelFlags = {}): ModelConfig {
   const provider = resolveProvider(flags);
   let baseUrl = flags.baseUrl || "";
@@ -331,7 +353,7 @@ function resolveModelConfig(flags: ModelFlags = {}): ModelConfig {
       model = model || "deepseek-flash";
       break;
     case "ollama":
-      baseUrl = baseUrl || process.env.OLLAMA_HOST || "http://localhost:11434/v1";
+      baseUrl = baseUrl || ollamaBaseUrl(process.env.OLLAMA_HOST);
       apiKey = apiKey || "ollama";
       model = model || "qwen2.5-coder:latest";
       break;
@@ -1001,7 +1023,10 @@ async function main() {
         }
       }
     } catch (err) {
-      console.error(`${c.red}Review failed: ${(err as Error).message}${c.reset}`);
+      const message = (err as Error).message;
+      console.error(`${c.red}Review failed: ${message}${c.reset}`);
+      // Core does not read OLLAMA_HOST (the web app sets the address in Settings), so the CLI adds how to change it.
+      if (flags.provider === "ollama" && message.startsWith("Cannot connect to ")) console.error("If Ollama runs on another address, set OLLAMA_HOST=<host>:<port> or pass --base-url http://<host>:<port>/v1.");
       process.exit(1);
     }
     return;

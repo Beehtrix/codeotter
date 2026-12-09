@@ -218,6 +218,55 @@ const anthropic = { provider: "anthropic", api: "anthropic", model: "claude", ap
 assert.equal(await loadAsk(jsonReply({ content: [{ type: "text", text: "ok" }] }))("p", anthropic), "ok");
 await assert.rejects(loadAsk(jsonReply({ stop_reason: "refusal" }))("p", anthropic), /declined/);
 await assert.rejects(loadAsk(jsonReply({ type: "error", error: { message: "x" } }))("p", anthropic), /Anthropic returned no content/);
+
+// A server that does not answer: fetch rejects with the bare "fetch failed" and the reason on its cause. The error names the provider,
+// the address, the reason and the next step, and has no cause of its own (the web reply would append it). Other rejections pass through.
+const loadAskFetch = (fetch: () => Promise<Reply>): AskModel => {
+  const PROVIDERS = { openai: { label: "OpenAI" }, ollama: { label: "Ollama (local)", noKey: true } };
+  return new Function("fetch", "PROVIDERS", "ensureSidecar", "withAbort", "addUsage", "refusesTemperature", `${serverBlocks("ask-model")}; return askModel;`)(fetch, PROVIDERS, async () => 1, () => undefined, () => {}, refusesTemperature) as AskModel;
+};
+const systemError = (code: string, message: string) => Object.assign(new Error(message), { code });
+const fetchFailed = (cause?: unknown) => async (): Promise<Reply> => { throw new TypeError("fetch failed", cause === undefined ? undefined : { cause }); };
+const messageOf = (fetch: () => Promise<Reply>, config: Record<string, unknown>) =>
+  loadAskFetch(fetch)("p", config).then(() => assert.fail("askModel resolved: expected a rejection"), (e: unknown) => {
+    assert.ok(e instanceof Error);
+    assert.equal(e.cause, undefined, "the mapped error has no cause");
+    return e.message;
+  });
+const refused = fetchFailed(systemError("ECONNREFUSED", "connect ECONNREFUSED 127.0.0.1:11434"));
+const ollama = { provider: "ollama", model: "qwen2.5-coder:latest", apiKey: "", baseUrl: "http://localhost:11434/v1" };
+// U1: Ollama not running
+assert.equal(await messageOf(refused, ollama), 'Cannot connect to Ollama (local) at http://localhost:11434/v1: connection refused. Is Ollama running? Start it with "ollama serve", or check the address.');
+// U2: a dual-stack localhost puts the code only on the AggregateError's members
+const dualStack = new AggregateError([systemError("ECONNREFUSED", "connect ECONNREFUSED ::1:11434"), systemError("ECONNREFUSED", "connect ECONNREFUSED 127.0.0.1:11434")]);
+assert.match(await messageOf(fetchFailed(dualStack), ollama), /^Cannot connect to Ollama \(local\) at http:\/\/localhost:11434\/v1: connection refused\. Is Ollama running\?/);
+// U3: an unknown host, with the trailing slash of the saved base URL removed
+assert.equal(await messageOf(fetchFailed(systemError("ENOTFOUND", "getaddrinfo ENOTFOUND api.example.com")), c), "Cannot connect to OpenAI at https://api.example.com/v1: host not found. Check the base URL and the network connection.");
+// U4: the Messages route; a provider with no label in PROVIDERS is named by its id
+assert.equal(await messageOf(refused, anthropic), "Cannot connect to anthropic at https://api.anthropic.com: connection refused. Check the base URL and the network connection.");
+// U5: a timeout and a URL error are not "fetch failed": the same error object comes out
+for (const thrown of [new DOMException("The operation was aborted due to timeout", "TimeoutError"), new TypeError("Failed to parse URL from x")]) {
+  await assert.rejects(loadAskFetch(async () => { throw thrown; })("p", c), (e: unknown) => { assert.equal(e, thrown); return true; });
+}
+// U6: a custom endpoint on this machine
+assert.equal(await messageOf(refused, { provider: "custom", model: "m", apiKey: "", baseUrl: "http://127.0.0.1:1234/v1" }), "Cannot connect to custom at http://127.0.0.1:1234/v1: connection refused. Start the model server, or check the base URL.");
+// U7: the other reasons: another code is shown as it is, then the cause's message, then "no response"
+for (const [cause, why] of [
+  [systemError("EAI_AGAIN", "getaddrinfo EAI_AGAIN api.example.com"), "host not found"],
+  [systemError("ETIMEDOUT", "connect ETIMEDOUT"), "ETIMEDOUT"],
+  [new Error("bad port"), "bad port"],
+  [undefined, "no response"],
+] as const) assert.equal(await messageOf(fetchFailed(cause), c), `Cannot connect to OpenAI at https://api.example.com/v1: ${why}. Check the base URL and the network connection.`);
+// U8: the CodeReviewer route goes through the same mapping
+assert.match(await messageOf(refused, { ...c, api: "codereviewer", baseUrl: "http://127.0.0.1:9000/v1" }), /^Cannot connect to OpenAI at http:\/\/127\.0\.0\.1:9000\/v1: connection refused\. Start the model server/);
+// U9: the server was reached but did not answer in time (undici's 300 s headers timeout) or closed the connection: the same error object comes out.
+// undici's connect timeout is still a connection failure.
+for (const code of ["UND_ERR_HEADERS_TIMEOUT", "UND_ERR_SOCKET"]) {
+  const thrown = new TypeError("fetch failed", { cause: systemError(code, code) });
+  await assert.rejects(loadAskFetch(async () => { throw thrown; })("p", c), (e: unknown) => { assert.equal(e, thrown); return true; });
+}
+assert.equal(await messageOf(fetchFailed(systemError("UND_ERR_CONNECT_TIMEOUT", "Connect Timeout Error")), c), "Cannot connect to OpenAI at https://api.example.com/v1: UND_ERR_CONNECT_TIMEOUT. Check the base URL and the network connection.");
+ctx.diagnostic("a server that does not answer: the error names the provider, the address, the reason and the next step on all three request routes; timeouts and URL errors pass through unchanged");
 ctx.diagnostic("provider answers without text are reported with the provider's message, never as a TypeError");
 
 // File store: atomic writes and unreadable score files are skipped rather than taking the board down.
