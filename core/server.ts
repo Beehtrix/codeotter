@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
-import { forgeOrigin, FORGES, IS_SERVER, OWNER_RE, PORT, REPO, ROOT } from "./config.ts";
+import { CODEOTTER_HOME, forgeOrigin, FORGES, IS_SERVER, OWNER_RE, PORT, REPO, ROOT } from "./config.ts";
 import { PROVIDERS } from "./providers.ts";
 import { stopSidecars } from "./local-models.ts";
 import { PB_URL, store } from "./store.ts";
@@ -103,9 +103,17 @@ export type LocalFile = { path: string; additions: number; deletions: number; [k
 export type LocalReview = {
   title?: string; body?: string; diff: string; files: LocalFile[];
   guide?: string | Guide | null;
-  llm?: { provider?: string; model?: string; baseUrl?: string; apiKey?: string } | null;
+  llm?: { provider?: string; model?: string; baseUrl?: string; apiKey?: string; keyEnv?: string } | null;
   onProgress?: Parameters<typeof judge>[7]; signal?: AbortSignal | null;
 };
+// What to tell the caller when no engine is ready, in the words of how it chose its model. With flags the CLI always names a
+// model, so the key is what is missing. Without flags or saved settings (the npm CLI, the stdio MCP server) the model comes from
+// LLM_* in $CODEOTTER_HOME/.env. Server mode and saved settings keep the Settings text. Names variables and a path, never a value.
+function noModelMessage(llm: LocalReview["llm"], provider: string, saved: LlmConfig): string {
+  if (llm?.model) return llm.keyEnv ? `No API key for ${provider}: set ${llm.keyEnv} or pass --key` : `No API key for ${provider}: pass --key`;
+  if (IS_SERVER || saved.source === "settings") return "No model configured: open Settings / Model provider, or pass --provider and --model";
+  return `No model configured: set LLM_BASE_URL, LLM_MODEL and LLM_API_KEY in ${join(CODEOTTER_HOME, ".env")}, or pass --provider and --model to codeotter review`;
+}
 export async function reviewDiff({ title = "Local changes", body = "", diff, files, guide = null, llm = null, onProgress = null, signal = null }: LocalReview) {
   await initializeCore();
   if (!diff?.trim()) throw new Error("Empty diff");
@@ -115,7 +123,7 @@ export async function reviewDiff({ title = "Local changes", body = "", diff, fil
     : saved), signal: signal ?? undefined };
   const s1: S1Config = { ...s1Saved, signal: signal ?? undefined };
   const llmReady = c.local ? c.enabled : !!c.model && (!!c.apiKey || !!PROVIDERS[c.provider]?.noKey || /localhost|127\.0\.0\.1/.test(c.baseUrl));
-  if (!llmReady && !s1.enabled) throw new Error("No model configured: open Settings / Model provider, or pass --provider and --model");
+  if (!llmReady && !s1.enabled) throw new Error(noModelMessage(llm, c.provider, saved));
   if (llmReady && c.api === "codereviewer" && !s1.enabled) throw new Error(`${c.local?.label} writes review comments only. Configure a System One model for scores.`);
   const sum = (k: "additions" | "deletions") => files.reduce((n, f) => n + (Number(f[k]) || 0), 0);
   const pr = { number: 0, url: "", title, body, author: { login: process.env.USER || process.env.USERNAME || "local" }, baseRefName: "", headRefName: "", files, changedFiles: files.length, additions: sum("additions"), deletions: sum("deletions"), commits: [] };
