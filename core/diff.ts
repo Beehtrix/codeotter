@@ -4,6 +4,7 @@ import { REPO_RE } from "./config.ts";
 import { ghAsync, isForgeRepo } from "./git.ts";
 import type { Finding } from "./engines.ts";
 import type { PrFile } from "./forges.ts";
+import { isTestFile } from "./test-files.ts";
 
 // A changed file as gh (and the forge adapters) list it on a pull request.
 export type ChangedFile = PrFile;
@@ -146,7 +147,7 @@ export function blastRadius(files: ChangedFile[], outsideCallers = 0, outsideFil
   const lines = files.reduce((n, f) => n + f.additions + f.deletions, 0);
   const dirs = new Set(files.map((f) => f.path.split("/").slice(0, 3).join("/")));
   const hot = HOTSPOTS.filter(([, re]) => files.some((f) => re.test(f.path))).map(([n]) => n);
-  const tests = files.filter((f) => /test|spec|__tests__/.test(f.path)).length;
+  const tests = files.filter((f) => isTestFile(f.path)).length;
   // Upgraded with real outside-diff call-graph fan-out (Smart Context impact slicing)
   const callerImpact = Math.min(25, outsideCallers * 4 + outsideFiles * 2 + related.callers * 3 + related.repos * 4);
   const score = Math.min(100, Math.min(30, files.length * 2.5) + Math.min(25, lines / 30) + Math.min(25, hot.length * 10) + callerImpact);

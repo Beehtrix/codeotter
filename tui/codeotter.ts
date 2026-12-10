@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { refusesTemperature } from "../core/sampling.ts";
 import { text, isSeverity } from "./review-output.ts";
 import { clearConnection, clientCommands, connectionFile, maskToken, probeConnection, readConnection, remoteTarget, saveConnection } from "./mcp-connection.ts";
+import { isTestFile } from "../core/test-files.ts";
 
 export type DiffFile = { path: string; additions: number; deletions: number };
 export type DiffOptions = { staged?: boolean; base?: string | null; files?: readonly string[] | null };
@@ -202,7 +203,7 @@ function computeBlastRadius(files: DiffFile[], outsideCallers = 0, outsideFiles 
   const lines = files.reduce((n, f) => n + f.additions + f.deletions, 0);
   const dirs = new Set(files.map((f) => f.path.split("/").slice(0, 3).join("/")));
   const hot = HOTSPOTS.filter(([, re]) => files.some((f) => re.test(f.path))).map(([n]) => n);
-  const tests = files.filter((f) => /test|spec|__tests__/.test(f.path)).length;
+  const tests = files.filter((f) => isTestFile(f.path)).length;
   return {
     files: files.length,
     lines,
@@ -240,7 +241,7 @@ function findOutsideImpact(symbols: string[], modifiedFiles: DiffFile[], repoRoo
         if (!line.trim()) continue;
         const [file, lineNum, ...codeParts] = line.split(":");
         const normFile = (file || "").replace(/\\/g, "/");
-        if (normFile && !modifiedSet.has(normFile) && !/test|spec|__tests__/.test(normFile)) {
+        if (normFile && !modifiedSet.has(normFile) && !isTestFile(normFile)) {
           callers.push({ file: normFile, line: lineNum, symbol: sym, code: codeParts.join(":").trim() });
           if (callers.length >= 20) break;
         }
