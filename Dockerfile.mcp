@@ -10,7 +10,7 @@
 # `npx -y codeotter mcp` in your project: https://docs.codeotter.io/docs/mcp
 # Set CODEOTTER_VERSION only to a version already published on npm.
 FROM node:22-slim
-ARG CODEOTTER_VERSION=0.11.3
+ARG CODEOTTER_VERSION=0.11.4
 RUN npm install -g --ignore-scripts "codeotter@${CODEOTTER_VERSION}" \
  && npm cache clean --force
 ENTRYPOINT ["codeotter", "mcp"]
