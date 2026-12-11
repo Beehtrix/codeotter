@@ -104,6 +104,8 @@ export const PROVIDERS: Record<string, ProviderDef> = {
 // Defaults come from env (LLM_* keeps working); the Settings page overrides them and persists to the store.
 // Live model lists from each provider (10-minute cache). Anthropic and TypeSafe have their own list endpoints;
 // everything OpenAI-compatible answers GET /models. Falls back to the static suggestions when a list is unavailable.
+// Ids OpenAI-compatible lists mix in that cannot chat (OpenAI, Groq, Gemini): embeddings, speech, images, moderation.
+const NON_CHAT = /embed|tts|whisper|transcribe|dall-e|gpt-image|imagen|moderation|guard|aqa|-audio|realtime/i;
 export const modelCache = new Map<string, { list: ModelChoice[]; at: number }>();
 export async function listModels(kind: string, c: ModelListConfig): Promise<ModelChoice[]> {
   const key = `${kind}|${c.baseUrl}|${(c.apiKey || "").slice(-8)}`;
@@ -121,7 +123,7 @@ export async function listModels(kind: string, c: ModelListConfig): Promise<Mode
       if (r.ok) {
         const d = ((await r.json()) as { data?: { id: string; architecture?: { modality?: string } }[] }).data || [];
         list = d
-          .filter((m) => m.id && (!m.architecture?.modality || /->text$/.test(m.architecture.modality)) && !/^typesafe\/jev-\d/.test(m.id))
+          .filter((m) => m.id && (!m.architecture?.modality || /->text$/.test(m.architecture.modality)) && !/^typesafe\/jev-\d/.test(m.id) && !NON_CHAT.test(m.id))
           .map((m) => ({ value: m.id, label: m.id, icon: modelIcon(m.id, c.provider) }))
           .sort((a, b) => a.value.localeCompare(b.value));
       }

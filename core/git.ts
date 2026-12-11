@@ -316,7 +316,7 @@ export function ghOwnerOf(args: string[]): string {
 }
 // gh's own login (`gh auth login` on this machine), checked once: when present it keeps acting as that user.
 let ghLoggedIn: Promise<boolean> | undefined;
-const ghHasLogin = () => (ghLoggedIn ||= new Promise<boolean>((resolve) => {
+export const ghHasLogin = () => (ghLoggedIn ||= new Promise<boolean>((resolve) => {
   const p = spawn("gh", ["auth", "token"], { stdio: "ignore", windowsHide: true, env: { ...process.env, GH_TOKEN: "", GITHUB_TOKEN: "" } });
   p.on("error", () => resolve(false));
   p.on("close", (code) => resolve(code === 0));

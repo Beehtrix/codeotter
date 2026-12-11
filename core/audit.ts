@@ -103,8 +103,8 @@ export async function auditSettings(page: string, body: Record<string, unknown>,
   if (Object.keys(fields).some((k) => /webhookSecret$/.test(k))) await audit(null, "webhook-secret.update", target, { page }, org);
 }
 export async function auditAction(page: string, id: string, body: Record<string, unknown>, scope: { repo?: string } = {}) {
-  // tests change nothing; connect only starts the GitHub App flow, whose callback is audited
-  if (id === "test" || id === "probe" || id === "connect" || id.startsWith("test")) return;
+  // tests and listings change nothing; connect only starts the GitHub App flow, whose callback is audited
+  if (id === "test" || id === "probe" || id === "connect" || id === "listmodels" || id.startsWith("test")) return;
   // a learned rule's row action on Repository settings: the repository, the rule id and what was done
   if (page === "repo" && scope.repo) return audit(null, "rule.update", scope.repo, { page, action: id, rule: String(body.item || "") }, orgOfRepo(scope.repo));
   const app = page === "git" && id.startsWith("app");

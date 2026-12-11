@@ -1,7 +1,8 @@
 // One renderer for every settings-style form. The server sends sections + fields as JSON; nothing here is page-specific.
 // Rule: the plainest control that does the job. Picklist over cards, range over slider widgets, text over anything fancier.
-import { useEffect, useRef, useState } from "react";
-import { Check, ChevronsUpDown, Download, Loader2, Play, Plus, RefreshCw, Search, Settings2, Trash2, X } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Check, ChevronsUpDown, CircleHelp, Download, Loader2, Play, Plus, RefreshCw, Search, Settings2, Trash2, X } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,14 +14,16 @@ import { Switch } from "@/components/animate-ui/components/radix/switch";
 
 export type Option = { value: string | number; label: string; icon?: string };
 // A list item may carry its own settings (fields + values); they open in an Animate UI dialog from a gear icon on the row.
-export type ListItem = string | { id: string; label: string; icon?: string; meta?: string; info?: string; badge?: string; progress?: number; actions?: Action[]; settings?: { title?: string; description?: string; fields: Field[]; values: Record<string, unknown> } };
+export type ListItem = string | { id: string; label: string; icon?: string; meta?: string; info?: string; badge?: string; progress?: number; actions?: Action[]; settings?: RowSettings };
 // A table cell: plain text, or text with an icon, a status tone (drawn as a badge) or monospace.
 // Table cells are the shared JSON cell (text, badge, icon, mono, info, progress, link); see components/data-table.tsx.
 export type { Cell } from "@/components/data-table";
 // A table row: cells by column key; settings open in the same dialog as list items, actions are row buttons.
 // `toggle` draws a switch in place of the gear: turning it on opens the settings dialog (when there are settings) and
 // saves on its Save; turning it off saves at once.
-export type Row = { id: string; label: string; cells: Record<string, Cell>; actions?: Action[]; settings?: { title?: string; description?: string; fields: Field[]; values: Record<string, unknown> }; toggle?: boolean; toggleDisabled?: boolean; edited?: boolean };
+// help: a setup guide URL, opened in a new tab from the ? beside the dialog title.
+export type RowSettings = { title?: string; description?: string; help?: string; fields: Field[]; values: Record<string, unknown> };
+export type Row = { id: string; label: string; cells: Record<string, Cell>; actions?: Action[]; settings?: RowSettings; toggle?: boolean; toggleDisabled?: boolean; edited?: boolean };
 export type Field = {
   key: string;
   label: string;
@@ -32,6 +35,7 @@ export type Field = {
   placeholder?: string;
   options?: Option[];
   optionsBy?: { field: string; map: Record<string, (string | Option)[]> }; // options chosen by another field's value; an empty list means free text
+  optionsFrom?: { action: string; on: string[] }; // live options from a page action, refetched when a field in `on` is edited (settings dialogs)
   defaultBy?: { field: string; map: Record<string, string> };
   hideWhen?: { field: string; in: string[] };
   link?: { label: string; url: string };
@@ -60,6 +64,55 @@ export function applyChange(section: Section, vals: Record<string, unknown>, key
   return next;
 }
 
+// Fetches a field's live options: the page posts the dialog's values to its action and returns the options.
+const OptionsSource = createContext<((action: string, body: Record<string, unknown>) => Promise<Option[]>) | null>(null);
+
+// Fields with `optionsFrom` refetch when the dialog opens and (debounced) when a field they follow is edited. A small
+// spinner beside the label marks the update and stays at least SPIN_MS so it is seen; a toast says when the list
+// arrives. A result replaces the optionsBy list for the value it was fetched for.
+const SPIN_MS = 1200;
+function useLiveOptions(fields: Field[], rowId: string) {
+  const source = useContext(OptionsSource);
+  const [live, setLive] = useState<Record<string, { for: string; options: Option[] }>>({});
+  const [loading, setLoading] = useState<Record<string, boolean>>({});
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const seq = useRef<Record<string, number>>({});
+  const stop = () => { Object.values(timers.current).forEach(clearTimeout); for (const k of Object.keys(seq.current)) seq.current[k]++; };
+  useEffect(() => stop, []);
+  const run = (f: Field, vals: Record<string, unknown>, delay: number) => {
+    const from = f.optionsFrom;
+    if (!source || !from) return;
+    const k = f.key, n = (seq.current[k] ?? 0) + 1, id = `${rowId}-${k}`;
+    seq.current[k] = n;
+    clearTimeout(timers.current[k]);
+    setLoading((l) => ({ ...l, [k]: false }));
+    timers.current[k] = setTimeout(async () => {
+      setLoading((l) => ({ ...l, [k]: true }));
+      const started = Date.now();
+      try {
+        const options = await source(from.action, { ...vals, row: rowId });
+        await new Promise((r) => setTimeout(r, Math.max(0, SPIN_MS - (Date.now() - started))));
+        if (seq.current[k] !== n) return;
+        setLive((x) => ({ ...x, [k]: { for: String(vals[f.optionsBy?.field ?? ""] ?? ""), options } }));
+        if (options.length) toast.success(`${f.label} list updated (${options.length}).`, { id });
+      } catch (e) {
+        if (seq.current[k] === n) toast.error((e as Error).message, { id });
+      } finally {
+        if (seq.current[k] === n) setLoading((l) => ({ ...l, [k]: false }));
+      }
+    }, delay);
+  };
+  const edited = (key: string, vals: Record<string, unknown>) => { for (const f of fields) if (f.optionsFrom?.on.includes(key)) run(f, vals, 600); };
+  const refresh = (vals: Record<string, unknown>) => { for (const f of fields) run(f, vals, 0); };
+  const field = (f: Field, vals: Record<string, unknown>): Field => {
+    const l = live[f.key];
+    return l?.options.length && f.optionsBy && l.for === String(vals[f.optionsBy.field] ?? "") ? { ...f, optionsBy: { ...f.optionsBy, map: { ...f.optionsBy.map, [l.for]: l.options } } } : f;
+  };
+  // a dialog opening: drop the previous dialog's lists and refresh from the saved values
+  const reset = (vals: Record<string, unknown>) => { stop(); setLive({}); setLoading({}); refresh(vals); };
+  return { field, loading, edited, reset };
+}
+
 // Per-item settings in an Animate UI dialog, opened from a gear icon, or by the caller when `open` is given (a row
 // toggle turned on). Same generic controls; "Save" hands the values back to the list and persists them.
 function ItemSettingsDialog({ item, onChange, open, onOpenChange, disabled }: { item: Exclude<ListItem, string>; onChange: (values: Record<string, unknown>) => void; open?: boolean; onOpenChange?: (open: boolean) => void; disabled?: boolean }) {
@@ -67,9 +120,10 @@ function ItemSettingsDialog({ item, onChange, open, onOpenChange, disabled }: { 
   const [vals, setVals] = useState<Record<string, unknown>>(s.values);
   const section: Section = { id: item.id, title: s.title ?? item.label, fields: s.fields };
   const controlled = open !== undefined;
-  useEffect(() => { if (open) setVals(s.values); }, [open]);
+  const live = useLiveOptions(s.fields, item.id);
+  useEffect(() => { if (open) { setVals(s.values); live.reset(s.values); } }, [open]);
   return (
-    <Dialog {...(controlled ? { open } : {})} onOpenChange={(o) => { if (o) setVals(s.values); onOpenChange?.(o); }}>
+    <Dialog {...(controlled ? { open } : {})} onOpenChange={(o) => { if (o) { setVals(s.values); live.reset(s.values); } onOpenChange?.(o); }}>
       {!controlled && (
         <DialogTrigger asChild>
           <button type="button" disabled={disabled} aria-label={`Settings for ${item.label}`} className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-50"><Settings2 className="size-4" /></button>
@@ -77,15 +131,25 @@ function ItemSettingsDialog({ item, onChange, open, onOpenChange, disabled }: { 
       )}
       <DialogContent className="sm:max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>{s.title ?? item.label}</DialogTitle>
+          <DialogTitle className="flex items-center gap-1.5">
+            {s.title ?? item.label}
+            {s.help && (
+              <a href={s.help} target="_blank" rel="noreferrer" aria-label="Setup guide" title="Setup guide" className="rounded-full text-muted-foreground hover:text-brand">
+                <CircleHelp className="size-4" />
+              </a>
+            )}
+          </DialogTitle>
           {s.description && <DialogDescription>{s.description}</DialogDescription>}
         </DialogHeader>
         <div className="divide-y divide-border rounded-[10px] border border-border">
           {s.fields.filter((f) => !f.hideWhen || !f.hideWhen.in.includes(String(vals[f.hideWhen.field]))).map((f) => (
             <div key={f.key} className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[160px_1fr] sm:gap-4">
-              <label className="pt-2 text-sm font-medium text-neutral-800" htmlFor={f.type === "checkbox" || f.type === "readonly" || f.type === "list" ? undefined : `d-${item.id}-${f.key}`}>{f.label}</label>
+              <label className="flex items-start gap-1.5 pt-2 text-sm font-medium text-neutral-800" htmlFor={f.type === "checkbox" || f.type === "readonly" || f.type === "list" ? undefined : `d-${item.id}-${f.key}`}>
+                {f.label}
+                {live.loading[f.key] && <Loader2 aria-label={`Updating ${f.label}`} className="mt-[3px] size-3 shrink-0 animate-spin text-muted-foreground" />}
+              </label>
               <div className="min-w-0">
-                <Control f={f} vals={vals} id={`d-${item.id}-${f.key}`} scope={`d-${item.id}`} onChange={(v) => setVals(applyChange(section, vals, f.key, v))} />
+                <Control f={live.field(f, vals)} vals={vals} id={`d-${item.id}-${f.key}`} scope={`d-${item.id}`} onChange={(v) => { const next = applyChange(section, vals, f.key, v); setVals(next); live.edited(f.key, next); }} />
                 {(() => {
                   const link = f.link ?? f.linkBy?.map[String(vals[f.linkBy.field])];
                   return (f.hint || link) && (
@@ -421,6 +485,7 @@ export function JsonForm({
   busy,
   onChange,
   onAction,
+  onOptions = null,
 }: {
   sections: Section[];
   values: Values;
@@ -428,8 +493,10 @@ export function JsonForm({
   busy: string;
   onChange: (sectionId: string, vals: Record<string, unknown>) => void;
   onAction: (sectionId: string, actionId: string, itemId?: string, nextVals?: Record<string, unknown>) => void;
+  onOptions?: ((action: string, body: Record<string, unknown>) => Promise<Option[]>) | null;
 }) {
   return (
+    <OptionsSource.Provider value={onOptions}>
     <div className="space-y-8">
       {sections.map((s) => {
         const vals = values[s.id] ?? {};
@@ -476,5 +543,6 @@ export function JsonForm({
         );
       })}
     </div>
+    </OptionsSource.Provider>
   );
 }

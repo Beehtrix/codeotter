@@ -72,6 +72,11 @@ export function SettingsPage({ forgeUrls, page, repo = "", org, setOrg, user, on
     return () => { alive = false; clearInterval(t); };
   }, [pollMs, page, org, repo]);
 
+  // Live options for a settings dialog field (optionsFrom): the page action gets the dialog's values.
+  const onOptions = async (action: string, body: Record<string, unknown>) => {
+    const d = await call(url(`/${action}`), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    return Array.isArray(d.options) ? d.options : [];
+  };
   const onAction = async (sectionId: string, actionId: string, itemId?: string, nextVals?: Record<string, unknown>) => {
     setBusy(`${sectionId}:${actionId}${itemId ? `:${itemId}` : ""}`); // row actions carry their row, so only that button spins
     const scope = scopeRef.current;
@@ -137,7 +142,7 @@ export function SettingsPage({ forgeUrls, page, repo = "", org, setOrg, user, on
     );
   return (
     <div className="w-full">
-      <JsonForm sections={sections} values={values} saved={saved} busy={busy} onChange={(id, vals) => setValues((v) => ({ ...v, [id]: vals }))} onAction={onAction} />
+      <JsonForm sections={sections} values={values} saved={saved} busy={busy} onChange={(id, vals) => setValues((v) => ({ ...v, [id]: vals }))} onAction={onAction} onOptions={onOptions} />
     </div>
   );
 }

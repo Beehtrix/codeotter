@@ -92,4 +92,27 @@ test("http routes", async (ctx) => {
     assert.equal(fav.headers.get("content-type"), "image/svg+xml; charset=utf-8");
   }
   ctx.diagnostic("avatar redirect keeps its cache header; favicon is served");
+
+  {
+    // the Model provider dialog lists models from what is typed: chat models only, nothing saved or audited
+    const seen: string[] = [];
+    globalThis.fetch = async (url, init) => {
+      seen.push(`${url} ${new Headers(init?.headers).get("authorization")}`);
+      return Response.json({ data: [{ id: "gpt-z" }, { id: "text-embedding-3-small" }, { id: "whisper-1" }, { id: "gpt-a" }] });
+    };
+    const list = (body: Record<string, unknown>) => app.request("/api/settings/model/listmodels", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const [status, body] = await json(await list({ row: "llm", provider: "openai", apiKey: "sk-typed", baseUrl: "https://api.openai.com/v1" }));
+    assert.equal(status, 200);
+    assert.deepEqual((body.options as { value: string }[]).map((o) => o.value), ["gpt-a", "gpt-z"]);
+    assert.deepEqual(seen, ["https://api.openai.com/v1/models Bearer sk-typed"]);
+    const [, none] = await json(await list({ row: "llm", provider: "openai", apiKey: "", baseUrl: "https://api.openai.com/v1" }));
+    assert.deepEqual(none.options, []);
+    assert.equal(seen.length, 1);
+    globalThis.fetch = async () => Response.json({ error: "bad key" }, { status: 401 });
+    const [bad, err] = await json(await list({ row: "llm", provider: "openai", apiKey: "sk-wrong", baseUrl: "https://api.openai.com/v1" }));
+    assert.equal(bad, 500);
+    assert.match(String(err.error), /listed no models/);
+    globalThis.fetch = async (url) => { throw new Error(`unexpected fetch ${url}`); };
+  }
+  ctx.diagnostic("listmodels lists chat models from a typed key without saving it");
 });

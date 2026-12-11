@@ -5,7 +5,7 @@ import { APP_URL, FORGE_API, FORGE_IDS, forgeOrigin, FORGES, REPO_RE } from "./c
 import { contextNote, listModels, LOCAL, LOCAL_LLM, LOCAL_S1, modelCache, modelIcon, modelPath, modelReady, providerIcon, PROVIDERS, runtimeAssets, runtimeBin, RUNTIMES, S1_PROVIDERS } from "./providers.ts";
 import { downloadModel, downloads, ensureRuntime, findPython, localStatus, sidecars, stopSidecar, venvPython } from "./local-models.ts";
 import { PB_URL, store } from "./store.ts";
-import { applyGithubToken, appPostingActive, cleanRepo, forgeApi, forgeId, forgeOf, ghAsync, isForgeRepo, nativeRepo, repoLabel, repos, repositoryChoices } from "./git.ts";
+import { applyGithubToken, appPostingActive, cleanRepo, forgeApi, forgeId, forgeOf, ghAsync, ghHasLogin, isForgeRepo, nativeRepo, repoLabel, repos, repositoryChoices } from "./git.ts";
 import { askModel, askSystemOne, llmConfig, s1Config } from "./models.ts";
 import { getRepoAccepted, getRepoLearnings, guideCache, guideFiles, normalizeLearningList, PROMOTE_AFTER, repoConfigFile, REVIEW_DEFAULTS, reviewConfig, RULE_MIN_FIX_RATE, RULE_MIN_SAMPLES, storedReview } from "./context.ts";
 import { repoRules, ruleAction } from "./learned.ts";
@@ -44,6 +44,7 @@ export type Field = {
   placeholder?: string;
   options?: Option[];
   optionsBy?: { field: string; map: Record<string, (string | Option)[]> };
+  optionsFrom?: { action: string; on: string[] }; // live options: the page action is posted the dialog's values when a field in `on` changes
   defaultBy?: { field: string; map: Record<string, string> };
   hideWhen?: { field: string; in: string[] };
   link?: { label: string; url: string };
@@ -54,7 +55,7 @@ export type Field = {
   step?: number;
 };
 export type Action = { id: string; label: string; variant?: "default" | "outline"; disabled?: boolean; icon?: string; iconOnly?: boolean; loading?: boolean; danger?: boolean };
-export type RowSettings = { title?: string; description?: string; fields: Field[]; values: Record<string, unknown> };
+export type RowSettings = { title?: string; description?: string; help?: string; fields: Field[]; values: Record<string, unknown> }; // help: setup guide, a ? beside the title
 export type Row = { id: string; label: string; cells: Record<string, Cell>; actions?: Action[]; settings?: RowSettings; toggle?: boolean; toggleDisabled?: boolean; state?: string };
 export type Section = { id: string; title: string; description?: string; fields: Field[]; actions?: Action[]; poll?: number };
 export type PageData = { sections: Section[]; values: Record<string, Record<string, unknown>> };
@@ -64,7 +65,7 @@ export type PageScope = { org?: string; repo?: string };
 // A request body: untrusted JSON, read through rec() / arr() and String() / Number() / !!.
 export type Body = Record<string, unknown>;
 export type CookieWriter = { setCookie(name: string, value: string, maxAgeSeconds: number): void };
-export type ActionResult = { message: string } | { submit: { url: string; fields: Record<string, string> } };
+export type ActionResult = { message: string } | { submit: { url: string; fields: Record<string, string> } } | { options: Option[] };
 export type PageAction = (body: Body, http: CookieWriter, scope?: PageScope, user?: SessionUser | null) => Promise<ActionResult>;
 export interface SettingsPage {
   title: string;
@@ -126,6 +127,9 @@ export const oauthFlows = new Map<string, OAuthFlow>();
 const ENTRA = "https://login.microsoftonline.com";
 export const ENTRA_TENANT_RE = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)$/i;
 export const entraTenant = (p: { authURL?: string } | null | undefined) => (String(p?.authURL || "").match(/^https:\/\/login\.microsoftonline\.com\/([^/]+)\/oauth2\//) || [])[1] || "";
+// Setup guide for each sign-in row: a section of the Sign-in providers docs page, keyed by PocketBase provider name.
+const SIGN_IN_DOCS = "https://docs.codeotter.io/docs/sign-in?utm_source=app&utm_medium=settings";
+const signInHelp = (pb: string) => `${SIGN_IN_DOCS}#${pb === SSO_PB ? "openid-connect-sso" : pb === "oidc" ? "forgejo" : pb}`;
 const OAUTH_APP_LINKS: Record<string, string> = {
   github: "https://github.com/settings/developers",
   bitbucket: "https://support.atlassian.com/bitbucket-cloud/docs/use-oauth-on-bitbucket-cloud/",
@@ -268,6 +272,9 @@ const PROVIDER_COLUMNS: { key: string; label: string }[] = [{ key: "provider", l
 const PROVIDER_ICONS: Record<string, string> = { github: "https://github.com/github.png?size=64", forgejo: "https://forgejo.org/favicon.svg", gitea: "https://github.com/go-gitea.png?size=64", bitbucket: "/providers/bitbucket.svg", bitbucketdc: "/providers/bitbucket.svg", gitlab: "/providers/gitlab.svg", azure: "/providers/azure-devops.svg", microsoft: "/providers/microsoft.svg", jira: "https://github.com/atlassian.png?size=64", linear: "https://github.com/linear.png?size=64" };
 const providerUrl = (id: string) => (id === "github" ? "https://github.com" : FORGES[id].url);
 // `as` overrides what the row shows (the Auth providers page draws Azure DevOps' sign-in as Microsoft Entra ID).
+// Every provider table (Git providers, Sign-in, Issue trackers, Model provider) says only Connected or Not connected;
+// what a connection needs (a key, a server, a tenant) is in the row's settings.
+const connection = (ok: boolean): CellObject => (ok ? { text: "Connected", tone: "ok" } : { text: "Not connected", tone: "muted" });
 function providerRow(id: string, status: CellObject, extra: Pick<Row, "actions" | "settings" | "toggle" | "toggleDisabled">, as: { label?: string; url?: string; icon?: string } = {}): Row {
   const label = as.label || (id === "github" ? "GitHub" : FORGES[id].label);
   const url = as.url ?? providerUrl(id);
@@ -277,17 +284,18 @@ function providerRow(id: string, status: CellObject, extra: Pick<Row, "actions" 
     cells: {
       provider: { text: label, icon: PROVIDER_ICONS[as.icon || id] || "" },
       server: url ? { text: url.replace(/^https?:\/\//, ""), mono: true } : { text: "Not set", tone: "muted" },
-      status: url ? status : { text: "Not connected", tone: "warn" },
+      status: url ? status : connection(false),
     },
     ...extra,
   };
 }
 // The SSO row: its server is the issuer; the dialog also holds the email domains, auto-admission and "Require SSO".
 function ssoRow(id: string, current: Partial<OAuthProviderConfig>, on: boolean, sso: SsoSetting): Row {
-  return providerRow(id, on ? { text: "Enabled", tone: "ok" } : { text: "Off", tone: "muted" }, {
+  return providerRow(id, connection(on), {
     toggle: on,
     settings: {
       title: "Sign in with OpenID Connect (SSO)",
+      help: signInHelp(SSO_PB),
       fields: [
         { key: "issuer", label: "Issuer URL", type: "text", placeholder: "https://acme.okta.com", hint: "Read from <issuer>/.well-known/openid-configuration." },
         { key: "displayName", label: "Display name", type: "text", placeholder: "Okta" },
@@ -570,22 +578,22 @@ export const SETTINGS_PAGES: Record<string, SettingsPage> = {
       // One table, a row per engine; the gear opens that engine's provider, model, key and URL (same fields as before).
       const llmFields: Field[] = [
             { key: "provider", label: "Provider", type: "select", options: Object.entries(PROVIDERS).map(([value, x]) => ({ value, label: x.label, icon: providerIcon(value) })) },
-            { key: "model", label: "Model", type: "select", hint: llmLive.length ? `${llmLive.length} models listed by ${p.label}.` : c.provider === "custom" ? "Type the model id your endpoint serves." : "Save a key to list the provider's models.", optionsBy: { field: "provider", map: { ...Object.fromEntries(Object.entries(PROVIDERS).map(([k, x]) => [k, x.models.map((value) => ({ value, label: value, icon: modelIcon(value, k) }))])), ...(llmLive.length ? { [c.provider]: llmLive } : {}) } } },
+            { key: "model", label: "Model", type: "select", hint: llmLive.length ? `${llmLive.length} models listed by ${p.label}.` : c.provider === "custom" ? "Type the model id your endpoint serves." : "Paste a key to list the provider's models.", optionsFrom: { action: "listmodels", on: ["provider", "apiKey", "baseUrl"] }, optionsBy: { field: "provider", map: { ...Object.fromEntries(Object.entries(PROVIDERS).map(([k, x]) => [k, x.models.map((value) => ({ value, label: value, icon: modelIcon(value, k) }))])), ...(llmLive.length ? { [c.provider]: llmLive } : {}) } } },
             { key: "apiKey", label: "API key", type: "password", hint: c.apiKey ? `Saved key ${mask(c.apiKey)}. Leave blank to keep it.` : p.noKey ? "" : "No key saved yet.", placeholder: mask(c.apiKey) || "paste key", hideWhen: { field: "provider", in: Object.keys(PROVIDERS).filter((k) => PROVIDERS[k].noKey) }, linkBy: { field: "provider", map: Object.fromEntries(Object.entries(PROVIDERS).filter(([, x]) => x.keyUrl).map(([k, x]) => [k, { label: "Get a key", url: x.keyUrl || "" }])) } },
             { key: "baseUrl", label: "Base URL", type: "text", hint: "Prefilled per provider. Change only for proxies or self-hosted gateways.", hideWhen: { field: "provider", in: Object.keys(PROVIDERS).filter((k) => PROVIDERS[k].local) }, defaultBy: { field: "provider", map: byProvider((x) => x.baseUrl) } },
             { key: "llmStatus", label: "Status", type: "readonly", hideWhen: { field: "provider", in: Object.keys(PROVIDERS).filter((k) => !PROVIDERS[k].local) }, hint: c.local ? "Download, switch or delete local models under Settings / Local models." : "" },
       ];
       const s1Fields: Field[] = [
             { key: "provider", label: "Provider", type: "select", options: [{ value: "none", label: "None" }, ...Object.entries(S1_PROVIDERS).map(([value, x]) => ({ value, label: x.label, icon: providerIcon(value) }))], infoBy: { field: "provider", map: Object.fromEntries(LOCAL_S1.filter(contextNote).map((m) => [m.id, contextNote(m)])) } },
-            { key: "model", label: "Model", type: "select", hideWhen: { field: "provider", in: ["none", ...localIds] }, hint: s1Live.length ? `${s1Live.length} models listed by ${S1_PROVIDERS[s1.provider].label}.` : "", optionsBy: { field: "provider", map: { none: [], ...Object.fromEntries(Object.entries(S1_PROVIDERS).map(([k, x]) => [k, x.models.map((value) => ({ value, label: value, icon: modelIcon(value, k) }))])), ...(s1Live.length ? { [s1.provider]: s1Live } : {}) } } },
+            { key: "model", label: "Model", type: "select", hideWhen: { field: "provider", in: ["none", ...localIds] }, hint: s1Live.length ? `${s1Live.length} models listed by ${S1_PROVIDERS[s1.provider].label}.` : "", optionsFrom: { action: "listmodels", on: ["provider", "apiKey", "baseUrl"] }, optionsBy: { field: "provider", map: { none: [], ...Object.fromEntries(Object.entries(S1_PROVIDERS).map(([k, x]) => [k, x.models.map((value) => ({ value, label: value, icon: modelIcon(value, k) }))])), ...(s1Live.length ? { [s1.provider]: s1Live } : {}) } } },
             { key: "apiKey", label: "API key", type: "password", hideWhen: { field: "provider", in: ["none", ...localIds] }, hint: s1.apiKey ? `Saved key ${mask(s1.apiKey)}. Leave blank to keep it.` : s1.provider === "custom" ? "Optional." : "No key saved yet.", placeholder: mask(s1.apiKey) || "paste key", linkBy: { field: "provider", map: Object.fromEntries(Object.entries(S1_PROVIDERS).filter(([, x]) => x.keyUrl).map(([k, x]) => [k, { label: "Get a key", url: x.keyUrl || "" }])) } },
             { key: "baseUrl", label: "Base URL", type: "text", hideWhen: { field: "provider", in: ["none", ...localIds] }, placeholder: "http://host:port", defaultBy: { field: "provider", map: { none: "", ...Object.fromEntries(Object.entries(S1_PROVIDERS).map(([k, x]) => [k, x.baseUrl])) } } },
             { key: "status", label: "Status", type: "readonly", hideWhen: { field: "provider", in: ["none", ...Object.keys(S1_PROVIDERS).filter((k) => !S1_PROVIDERS[k].local)] }, hint: s1.local ? "Download, switch or delete local models under Settings / Local models." : "" },
       ];
       const s1Spec = S1_PROVIDERS[s1.provider];
       const triage = await triageConfig();
-      const llmState: CellObject = c.local ? { text: localStatus(c.local).text, tone: c.enabled ? "ok" : "warn" } : !c.model ? { text: "Not set", tone: "warn" } : c.apiKey ? { text: "Key saved", tone: "ok" } : p.noKey ? { text: "No key needed", tone: "ok" } : { text: "No key", tone: "warn" };
-      const s1State: CellObject = s1.provider === "none" || !s1Spec ? { text: "Off", tone: "muted" } : s1.local ? { text: localStatus(s1.local).text, tone: s1.enabled ? "ok" : "warn" } : s1.apiKey || s1.provider === "custom" ? { text: s1.apiKey ? "Key saved" : "No key needed", tone: "ok" } : { text: "No key", tone: "warn" };
+      const llmState = connection(c.local ? !!c.enabled : !!c.model && !!(c.apiKey || p.noKey || (c.provider === "custom" && c.baseUrl)));
+      const s1State = connection(!!s1Spec && s1.provider !== "none" && (s1.local ? s1.enabled : !!(s1.apiKey || s1.provider === "custom")));
       const rows: Row[] = [
         {
           id: "llm",
@@ -662,6 +670,27 @@ export const SETTINGS_PAGES: Record<string, SettingsPage> = {
       }
     },
     actions: {
+      // Live model list for the dialog's Model picker, from what is typed there (nothing is saved). A blank key uses the
+      // saved one only for the saved provider and base URL, the same rule as save.
+      async listmodels(body) {
+        const engine = body.row === "s1" ? "s1" : "llm";
+        const provider = String(body.provider || "");
+        const typed = String(body.apiKey || "");
+        const prev = (await store.getSetting(engine)) || {};
+        const llm = engine === "llm" ? PROVIDERS[provider] : undefined;
+        const s1 = engine === "s1" ? S1_PROVIDERS[provider] : undefined;
+        const spec = llm || s1;
+        if (!spec || spec.local) return { options: [] };
+        const baseUrl = String(body.baseUrl || spec.baseUrl || "");
+        const apiKey = typed || (prev.provider === provider && baseUrl === String(prev.baseUrl || "") ? String(prev.apiKey || "") : "");
+        const kind = llm
+          ? baseUrl && (apiKey || llm.noKey || provider === "openrouter" || /localhost|127\.0\.0\.1/.test(baseUrl)) ? (llm.api === "anthropic" ? "anthropic" : "openai") : ""
+          : provider === "jev" && apiKey ? "s1-typesafe" : s1?.listPrefix ? "s1-openrouter" : "";
+        if (!kind || !/^https?:\/\//.test(baseUrl)) return { options: [] };
+        const options = await listModels(kind, { provider, baseUrl, apiKey });
+        if (!options.length && typed) throw new Error(`${spec.label} listed no models. Check the key and base URL.`);
+        return { options };
+      },
       async probe() {
         const t = Date.now();
         const a = await askSystemOne({ document: "The function returns the sum of two integers." }, { ok: { type: "noul", instructions: "The document describes an addition." } }, await s1Config());
@@ -690,7 +719,7 @@ export const SETTINGS_PAGES: Record<string, SettingsPage> = {
       const o = PB_URL ? await store.getOAuth() : { providers: [] };
       const hasApp = (id: string) => o.providers.some((p) => p.name === LOGIN_PROVIDERS[id].pb && p.clientId);
       const rows: Row[] = [
-        providerRow("github", githubToken ? { text: "Token saved", tone: "ok" } : { text: "gh login", tone: "muted" }, {
+        providerRow("github", connection(!!(githubToken || process.env.GH_TOKEN || process.env.GITHUB_TOKEN || appPostingActive(app) || (await ghHasLogin()))), {
           actions: [{ id: "testgithub", label: "Test" }, { id: "connect", label: "Create app", ...(!PB_URL || hasApp("github") ? { disabled: true } : {}) }],
           settings: {
             title: "GitHub connection",
@@ -708,7 +737,7 @@ export const SETTINGS_PAGES: Record<string, SettingsPage> = {
             values: { token: "", ...(githubToken ? { clearToken: false } : {}), postAs: appPostingActive(app) ? `${app.slug || `GitHub App ${app.id}`}[bot] where installed, else ${githubToken ? "the saved token" : "the gh login"}` : githubToken ? "The saved token" : "The gh login", webhookUrl: webhookUrl("github"), webhookSecret: "", webhookStatus: describeDelivery("github"), actionSecret: await actionSecret(), forward, forwardStatus: forwarderStatus() },
           },
         }),
-        ...Object.entries(FORGES).map(([id, f]) => providerRow(id, f.token ? { text: "Token saved", tone: "ok" } : { text: "No token", tone: "muted" }, {
+        ...Object.entries(FORGES).map(([id, f]) => providerRow(id, connection(!!f.token), {
           // Create app: only Forgejo and Gitea can mint an OAuth app through their API
           actions: [{ id: `test${id}`, label: "Test", ...(f.url && (!f.fixed || f.token) ? {} : { disabled: true }) }, { id: `app${id}`, label: "Create app", ...(f.kind !== "gitea" || !PB_URL || !f.url || !f.token || hasApp(id) ? { disabled: true } : {}) }],
           settings: {
@@ -792,7 +821,6 @@ export const SETTINGS_PAGES: Record<string, SettingsPage> = {
     access: "admin",
     async load() {
       const { jira = {}, linear = {} } = await trackerSettings();
-      const status = (ready: boolean, keys: string[] | undefined): CellObject => (ready ? (keys?.length ? { text: keys.join(", "), tone: "ok" } : { text: "No keys", tone: "warn" }) : { text: "Not connected", tone: "muted" });
       const jiraReady = !!(jira.url && jira.token);
       const rows: Row[] = [
         {
@@ -801,7 +829,7 @@ export const SETTINGS_PAGES: Record<string, SettingsPage> = {
           cells: {
             provider: { text: "Jira", icon: PROVIDER_ICONS.jira },
             server: jira.url ? { text: jira.url.replace(/^https?:\/\//, ""), mono: true } : { text: "Not set", tone: "muted" },
-            status: status(jiraReady, jira.projects),
+            status: connection(jiraReady),
           },
           actions: [{ id: "testjira", label: "Test", ...(jiraReady ? {} : { disabled: true }) }],
           settings: {
@@ -822,7 +850,7 @@ export const SETTINGS_PAGES: Record<string, SettingsPage> = {
           cells: {
             provider: { text: "Linear", icon: PROVIDER_ICONS.linear },
             server: { text: new URL(LINEAR_API).host, mono: true },
-            status: status(!!linear.apiKey, linear.teams),
+            status: connection(!!linear.apiKey),
           },
           actions: [{ id: "testlinear", label: "Test", ...(linear.apiKey ? {} : { disabled: true }) }],
           settings: {
@@ -894,11 +922,12 @@ export const SETTINGS_PAGES: Record<string, SettingsPage> = {
         const tenant = spec.pb === "microsoft" ? entraTenant(current) : "";
         const url = spec.pb === "microsoft" ? `${ENTRA}${tenant ? `/${tenant}` : ""}` : providerUrl(id);
         const on = !!o.enabled && !!current.clientId;
-        return providerRow(id, on ? { text: "Enabled", tone: "ok" } : { text: "Off", tone: "muted" }, {
+        return providerRow(id, connection(on), {
           toggle: on,
           ...(url ? {} : { toggleDisabled: true }),
           settings: {
             title: `Sign in with ${spec.label}`,
+            help: signInHelp(spec.pb),
             fields: [
               ...(spec.pb === "microsoft" ? ([{ key: "tenant", label: "Tenant", type: "text", placeholder: "contoso.onmicrosoft.com or tenant ID", hint: "One directory: invites match its users by email." }] satisfies Field[]) : []),
               { key: "clientId", label: spec.pb === "bitbucket" ? "Key" : spec.pb === "microsoft" ? "Application (client) ID" : "Client ID", type: "text", link: { label: spec.pb === "bitbucket" ? "OAuth consumers" : spec.pb === "microsoft" ? "App registrations" : "Create OAuth app", url: OAUTH_APP_LINKS[spec.pb] || (spec.pb === "gitlab" ? `${url}/-/user_settings/applications` : `${url}/user/settings/applications`) } },

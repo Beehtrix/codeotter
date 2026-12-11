@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { JsonForm, applyChange, type Section } from "./json-form";
 
 const section: Section = {
@@ -155,5 +155,64 @@ describe("JsonForm", () => {
     expect(onChange).toHaveBeenLastCalledWith("repo", { checks: [{ name: "Changelog", mode: "block" }, { name: "", mode: "warn" }] });
     fireEvent.click(screen.getByRole("button", { name: "Remove Pre-merge checks 1" }));
     expect(onChange).toHaveBeenLastCalledWith("repo", { checks: [] });
+  });
+});
+
+describe("live options (optionsFrom)", () => {
+  const engines: Section = {
+    id: "engines",
+    title: "Review engines",
+    fields: [{ key: "rows", label: "Engines", type: "table", columns: [{ key: "engine", label: "Engine" }] }],
+  };
+  const row = {
+    id: "llm",
+    label: "Language model",
+    cells: { engine: "Language model" },
+    settings: {
+      fields: [
+        { key: "provider", label: "Provider", type: "select" as const, options: [{ value: "openai", label: "OpenAI" }] },
+        { key: "model", label: "Model", type: "select" as const, optionsFrom: { action: "listmodels", on: ["apiKey"] }, optionsBy: { field: "provider", map: { openai: ["gpt-old"] } } },
+        { key: "apiKey", label: "API key", type: "password" as const },
+      ],
+      values: { provider: "openai", model: "gpt-old", apiKey: "" },
+    },
+  };
+
+  it("refreshes when the dialog opens, with the spinner shown even for a fast answer", async () => {
+    const onOptions = vi.fn(async () => [{ value: "gpt-live", label: "gpt-live" }]);
+    const values = { engines: { rows: [row] } };
+    render(<JsonForm sections={[engines]} values={values} saved={values} busy="" onChange={() => {}} onAction={() => {}} onOptions={onOptions} />);
+    fireEvent.click(screen.getByLabelText("Settings for Language model"));
+    expect(await screen.findByLabelText("Updating Model")).toBeInTheDocument();
+    expect(onOptions).toHaveBeenCalledWith("listmodels", expect.objectContaining({ provider: "openai", apiKey: "", row: "llm" }));
+    await waitFor(() => expect(screen.queryByLabelText("Updating Model")).not.toBeInTheDocument(), { timeout: 3000 });
+    expect([...(screen.getByLabelText("Model") as HTMLSelectElement).options].map((o) => o.value)).toContain("gpt-live");
+  });
+
+  it("fetches options when the key is typed, with a spinner beside the label until they arrive", async () => {
+    let resolve: (o: { value: string; label: string }[]) => void = () => {};
+    const onOptions = vi.fn(() => new Promise<{ value: string; label: string }[]>((r) => { resolve = r; }));
+    const values = { engines: { rows: [row] } };
+    render(<JsonForm sections={[engines]} values={values} saved={values} busy="" onChange={() => {}} onAction={() => {}} onOptions={onOptions} />);
+    fireEvent.click(screen.getByLabelText("Settings for Language model"));
+    fireEvent.change(await screen.findByLabelText("API key"), { target: { value: "sk-new" } });
+    await waitFor(() => expect(screen.getByLabelText("Updating Model")).toBeInTheDocument(), { timeout: 2000 });
+    expect(onOptions).toHaveBeenCalledWith("listmodels", expect.objectContaining({ apiKey: "sk-new", provider: "openai", row: "llm" }));
+    resolve([{ value: "gpt-new", label: "gpt-new" }]);
+    await waitFor(() => expect(screen.queryByLabelText("Updating Model")).not.toBeInTheDocument(), { timeout: 3000 });
+    expect([...(screen.getByLabelText("Model") as HTMLSelectElement).options].map((o) => o.value)).toContain("gpt-new");
+  });
+});
+
+describe("settings dialog help", () => {
+  it("links the ? beside the title to the setup guide in a new tab", async () => {
+    const engines: Section = { id: "signin", title: "Sign-in", fields: [{ key: "rows", label: "Providers", type: "table", columns: [{ key: "provider", label: "Provider" }] }] };
+    const row = { id: "bitbucket", label: "Bitbucket", cells: { provider: "Bitbucket" }, settings: { title: "Sign in with Bitbucket", help: "https://docs.codeotter.io/docs/sign-in#bitbucket", fields: [{ key: "clientId", label: "Key", type: "text" as const }], values: { clientId: "" } } };
+    const values = { signin: { rows: [row] } };
+    render(<JsonForm sections={[engines]} values={values} saved={values} busy="" onChange={() => {}} onAction={() => {}} />);
+    fireEvent.click(screen.getByLabelText("Settings for Bitbucket"));
+    const link = await screen.findByRole("link", { name: "Setup guide" });
+    expect(link).toHaveAttribute("href", "https://docs.codeotter.io/docs/sign-in#bitbucket");
+    expect(link).toHaveAttribute("target", "_blank");
   });
 });
