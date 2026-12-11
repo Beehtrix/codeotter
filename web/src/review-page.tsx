@@ -12,7 +12,7 @@ import {
   Code as AnimateCode,
   CodeHeader,
 } from "@/components/animate-ui/components/animate/code";
-import { MarkdownView } from "@/components/markdown";
+import { MarkdownView, MermaidDiagram } from "@/components/markdown";
 import { PrTools } from "@/components/pr-tools";
 import { updateSeo } from "@/lib/seo";
 import { Pill } from "./App";
@@ -325,7 +325,8 @@ export function RelatedRepos({ o }: { o: Review["outsideDiffImpact"] }) {
   );
 }
 
-function buildAiReviewMarkdown(r: Review) {
+// The terminal's markdown. The blast radius graph has its own card below; `graph` keeps it in the copied text.
+function buildAiReviewMarkdown(r: Review, { graph = false } = {}) {
   const { pr: p, review: v, guide, gitHistory, pending, headSha, incremental } = r;
   const prCommits = gitHistory?.prCommits ?? [];
   const baseCommits = gitHistory?.baseCommits ?? [];
@@ -383,11 +384,13 @@ function buildAiReviewMarkdown(r: Review) {
     lines.push(`- **Recent \`${p.baseRefName}\` history**: ${baseCommits.slice(0, 4).map((c) => `\`${c.sha}\` ${c.message}`).join(" · ")}`);
   }
 
-  lines.push("");
-  lines.push(`## [2.5/4] Architecture & Blast Radius Graph`);
-  lines.push("```mermaid");
-  lines.push(buildBlastMermaid(r));
-  lines.push("```");
+  if (graph) {
+    lines.push("");
+    lines.push(`## [2.5/4] Architecture & Blast Radius Graph`);
+    lines.push("```mermaid");
+    lines.push(buildBlastMermaid(r));
+    lines.push("```");
+  }
 
   if (r.outsideDiffImpact?.callers?.length) {
     lines.push("");
@@ -1106,7 +1109,7 @@ export function ReviewPage({ forgeUrls = {}, org = "", pr, repo: repoHint, force
 
         {/* Single CodeOtter AI Review Dark Terminal Card (fixed height, inner scrollable rendered markdown) */}
         <AnimateCode
-          code={buildAiReviewMarkdown(r)}
+          code={buildAiReviewMarkdown(r, { graph: true })}
           className="relative min-w-0 max-h-[75vh] min-h-[380px] lg:max-h-none lg:h-[540px] flex flex-col overflow-hidden rounded-[10px] border border-border bg-[#0d1117] text-neutral-200 group"
         >
           <CodeHeader
@@ -1163,6 +1166,9 @@ export function ReviewPage({ forgeUrls = {}, org = "", pr, repo: repoHint, force
           )}
         </AnimateCode>
       </div>
+
+      {/* Blast radius graph: its own full-width card below the scores and the AI review */}
+      <MermaidDiagram code={buildBlastMermaid(r)} isDark={false} className="my-0 rounded-[10px] border-border" />
 
       <PrTools org={org} prUrl={p.url} />
     </div>
