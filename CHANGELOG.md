@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.11.4 (2026-12-09)
+## 0.11.5 (2026-12-11)
+
+0.11.4 was prepared but never tagged, so this release also ships everything listed under 0.11.4 below.
+
+- **The Model picker lists the provider's own models.** In **Settings → System → Model provider**, the Language model and System One dialogs fetch the provider's live model list when they open and again after you paste a key or change the provider or base URL, without saving first. A small spinner beside **Model** marks the update and a toast says `Model list updated (N).`; a typed key that lists nothing says `<Provider> listed no models. Check the key and base URL.` The key is used only for that request, a blank key falls back to the saved one only for the saved provider and base URL, and listing is not written to the audit log. Lists from OpenAI, Groq and Gemini leave out embedding, speech, image, moderation and guard models. Providers without a list endpoint keep their suggested models.
+- **One status on every provider table.** Git providers, Auth providers, Issue trackers and Model provider rows now say only **Connected** or **Not connected** (they mixed `Token saved`, `gh login`, `No token`, `Enabled`, `Off`, `Key saved`, `No key needed`, project keys and download text). What a connection needs is in the row's settings. GitHub counts as connected with a saved token, `GH_TOKEN`/`GITHUB_TOKEN`, a GitHub App or a gh CLI login on the server.
+- **Setup guide for every sign-in provider.** A new [Sign-in providers](https://docs.codeotter.io/docs/sign-in) page explains where to create the OAuth app for GitHub, Forgejo, Gitea, GitLab, Bitbucket, Microsoft and OpenID Connect (SSO), what to register as the callback, and which value goes in which field. A **?** beside each sign-in dialog's title opens its section in a new tab.
+- **The blast radius graph has its own card.** On a review page the Mermaid blast radius graph moved out of the AI Review terminal into a full-width card below the scores and the AI review, so the terminal reads straight from commit history to the walkthrough. The graph, its node and edge counts and the source toggle are unchanged, and the terminal's copy button still includes the graph source.
+- The Claude Code plugin README pins `codeotter@0.11.5` again (0.11.4 had reset it to 0.11.1).
+
+## 0.11.4 (2026-12-09, not released)
 
 - **The documentation now lives in this repository.** The pages of [docs.codeotter.io](https://docs.codeotter.io) moved from the codeotter-docs repository to [`docs/`](docs/), so a behaviour change and its docs land in one pull request and anyone can fix a page here. Pages are Fumadocs MDX; [docs/README.md](docs/README.md) lists the components you can use, and the **Docs check** workflow rejects anything that would run code at build time. Merged changes publish to the site automatically.
 - **`.env.example` lists the variables a new user needs.** It now also carries `LLM_BASE_URL`, the provider keys the CLI picks up on its own, `OLLAMA_HOST`, the GitHub, Forgejo, Bitbucket and Azure DevOps tokens, and the server and CLI settings, each commented out under a group header with a one-line explanation, so copying the file to `.env` changes no default. The file now ends with a newline.
