@@ -1,0 +1,109 @@
+---
+title: Sign-in providers
+description: Set up GitHub, Forgejo, Gitea, GitLab, Bitbucket, Microsoft and OpenID Connect sign-in, and where to find each client ID and secret.
+---
+
+Sign-in is configured under **Settings → System → Auth providers**. Each row opens a dialog; the **?** beside its title links to the matching section below. Turn a row on, paste the values from the provider, and save. Turning a row off removes its saved client credentials.
+
+Sign-in and repository access are independent: people can sign in with one provider and review repositories from another. Repository access is set up under **Settings → System → Git providers**.
+
+## Before you start
+
+- **PocketBase** is required. Sign-in is stored in PocketBase's `users` collection (the Docker image runs it for you).
+- **`APP_URL`** must be CodeOtter's public address, for example `https://codeotter.example.com`.
+- **Callback URL.** Every provider needs the same one: `APP_URL` plus `/auth/callback`, for example `https://codeotter.example.com/auth/callback`. The dialog shows it as **Callback URL** or **Redirect URI**; copy it from there.
+- **Who gets in.** The first account to sign in becomes the owner. After that, people need an invite from **Settings → Workspace → Manage accounts** (see [Accounts and roles](/docs/accounts-and-roles)).
+
+## GitHub
+
+The quickest route: **Settings → System → Git providers → Create app** on the GitHub row. It creates a GitHub App with sign-in credentials, repository discovery and the webhook in one step, and turns GitHub sign-in on.
+
+To use an OAuth app instead:
+
+1. Open GitHub **Settings → Developer settings → OAuth Apps → New OAuth App** (the **Create OAuth app** link in the dialog opens it). For an organization-owned app, use the organization's **Settings → Developer settings**.
+2. **Homepage URL**: your `APP_URL`. **Authorization callback URL**: the callback URL from the dialog.
+3. Register the app, copy the **Client ID**, then **Generate a new client secret** and copy it. GitHub shows the secret once.
+4. Paste them into **Client ID** and **Client secret** and save.
+
+GitHub invites match the username or a verified GitHub email.
+
+## Forgejo
+
+Save the Forgejo server and an access token under **Git providers** first; the sign-in row stays disabled until the server is set.
+
+- **Automatic:** select **Create app** on the Forgejo row under **Git providers**. The access token needs the `write:user` scope.
+- **Manual:**
+  1. In Forgejo, open **Settings → Applications → Manage OAuth2 applications** (the **Create OAuth app** link opens `<server>/user/settings/applications`).
+  2. Enter a name and the callback URL from the dialog as the **Redirect URI**. Keep **Confidential client** on.
+  3. Copy the **Client ID** and **Client secret**. Forgejo shows the secret once.
+  4. Paste them into the dialog and save.
+
+Forgejo invites match by username. More in [Forgejo](/docs/forgejo).
+
+## Gitea
+
+Same as Forgejo, on the Gitea row. Save the Gitea server under **Git providers** first.
+
+- **Automatic:** **Create app** on the Gitea row under **Git providers** (token with the `write:user` scope).
+- **Manual:** in Gitea, **Settings → Applications → Manage OAuth2 Applications**, redirect URI from the dialog, **Confidential client** on. Copy the client ID and secret into the dialog.
+
+Gitea sign-in requests `read:user` and `user:email`; only a verified primary email is used. Invites match by username. More in [Gitea](/docs/gitea).
+
+## GitLab
+
+Save the GitLab server under **Git providers** first; the row stays disabled until it is set.
+
+1. On your GitLab server, open **User settings → Applications** (the **Create OAuth app** link opens `<server>/-/user_settings/applications`). An admin can create an instance-wide application under **Admin → Applications** instead.
+2. **Redirect URI**: the callback URL from the dialog. Keep **Confidential** on. Select the `read_user` scope.
+3. Save the application and copy the **Application ID** and **Secret**.
+4. Paste them into **Client ID** and **Client secret** and save.
+
+GitLab invites match by username. More in [GitLab](/docs/gitlab).
+
+## Bitbucket
+
+Bitbucket Cloud only. Bitbucket Data Center has no sign-in.
+
+1. In Bitbucket, open the workspace **Settings → OAuth consumers → Add consumer** (the **OAuth consumers** link in the dialog explains where).
+2. **Callback URL**: the callback URL from the dialog. Under **Permissions**, select **Account: Email** and **Account: Read**.
+3. Save, then open the consumer to see its **Key** and **Secret**.
+4. Paste them into **Key** and **Secret** and save.
+
+Bitbucket invites match by username. More in [Bitbucket](/docs/bitbucket).
+
+## Microsoft
+
+Microsoft Entra ID sign-in, for teams on Azure DevOps. It is pinned to one directory (tenant); multi-tenant sign-in is refused.
+
+1. Open **Microsoft Entra admin center → App registrations → New registration** (the **App registrations** link in the dialog opens it).
+2. **Supported account types**: **Accounts in this organizational directory only**. **Redirect URI**: platform **Web**, the redirect URI from the dialog.
+3. Register, then copy from **Overview**: the **Application (client) ID** and the **Directory (tenant) ID**.
+4. Open **Certificates & secrets → New client secret** and copy its **Value** (not the Secret ID). Entra shows it once.
+5. In the dialog, set **Tenant** to the tenant ID or the directory's domain (`contoso.onmicrosoft.com`), then paste the client ID and secret and save.
+
+Microsoft invites match by email; the tenant's admins assign the addresses. More in [Azure DevOps](/docs/azure-devops).
+
+## OpenID Connect (SSO)
+
+Any OpenID Connect identity provider: Okta, Microsoft Entra ID, Google Workspace, Keycloak, Authentik, Auth0 and others.
+
+1. In the identity provider, create a **web** (confidential) OpenID Connect application with the redirect URI from the dialog and the `openid`, `email` and `profile` scopes.
+2. Copy its **client ID**, **client secret** and **issuer URL**. CodeOtter reads the endpoints from `<issuer>/.well-known/openid-configuration`. Common issuers:
+
+| Identity provider | Issuer URL |
+| --- | --- |
+| Okta | `https://<org>.okta.com` |
+| Microsoft Entra ID | `https://login.microsoftonline.com/<tenant-id>/v2.0` |
+| Google | `https://accounts.google.com` |
+| Keycloak | `https://<host>/realms/<realm>` |
+| Auth0 | `https://<tenant>.auth0.com/` |
+
+3. In the dialog, fill **Issuer URL**, **Display name** (the sign-in button's label), **Client ID**, **Client secret** and **Allowed email domains**, then save.
+
+SSO invites match only a verified email in an allowed domain. **Auto-admit** lets those domains in as developers without an invite; **Require SSO** hides the other providers (owners can still get in with `PR_SCORER_RECOVERY=1`). Details in [Single sign-on](/docs/accounts-and-roles#single-sign-on).
+
+## Troubleshooting
+
+- **Redirect URI mismatch**: the callback registered with the provider must equal the one in the dialog exactly, including `https` and no trailing slash. Check `APP_URL`.
+- **Row is disabled**: Forgejo, Gitea and GitLab need their server saved under **Git providers** first.
+- **"Not invited"**: the account signed in but has no invite. An owner adds one under **Manage accounts**.

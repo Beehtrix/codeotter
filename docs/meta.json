@@ -7,6 +7,7 @@
     "---Deploy---",
     "docker-quickstart",
     "accounts-and-roles",
+    "sign-in",
     "---Models---",
     "byok-config",
     "local-gguf-sidecar",
