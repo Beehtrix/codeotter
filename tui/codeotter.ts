@@ -595,7 +595,11 @@ function formatMarkdownComment(result: LocalReview, _prUrl = "") {
       lines.push(`- **[${(f.severity || "note").toUpperCase()}]** \`${f.file}${f.line ? `:${f.line}` : ""}\`: **${f.title}**`);
       if (f.detail) lines.push(`  ${f.detail}`);
       if (f.suggestion) {
-        lines.push("  ```suggestion", f.suggestion, "  ```");
+        const indentedSuggestion = f.suggestion
+          .split(/\r?\n/)
+          .map((line) => `  ${line}`)
+          .join("\n");
+        lines.push("  ```suggestion", indentedSuggestion, "  ```");
       }
     }
     lines.push("");
