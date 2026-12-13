@@ -5,6 +5,8 @@
 - **CI is green again after the Hono 5 upgrade.** Hono 5 types query values as possibly missing, which failed the type check on `main` and stopped every test run since. The sign-in callback now refuses a request without a `code` (`Sign-in returned no code, try again`) instead of passing nothing to PocketBase. On Windows, JSON-file storage retries replacing a settings or audit file that antivirus or the search indexer briefly holds open. The core tests run at most 4 files at a time, which is faster and stops out-of-memory crashes on laptops.
 - **The Model provider page no longer crashes with TypeSafe Jev as System One.** TypeSafe's model list now names each model with `name` instead of `id`, and CodeOtter passed the whole object through as the model, so **Settings → System → Model provider** failed with `e.split is not a function` whenever Jev was the System One provider with a saved key. The list now reads `name` as well as `id` and plain strings, and skips any entry that has none of them (#164).
 
+- **PR review comments indent suggestion blocks.** Each line of a finding's suggestion is now indented by two spaces so single- and multi-line suggestions stay inside their list item instead of turning later findings and the footer into a code block (#169).
+
 ## 0.11.5 (2026-12-11)
 
 0.11.4 was prepared but never tagged, so this release also ships everything listed under 0.11.4 below.
