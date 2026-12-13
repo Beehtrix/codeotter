@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A review no longer loses a file with a non-ASCII name.** git quotes a path such as `café.md` as `"caf\303\251.md"` in `diff --git` (`core.quotePath`, on by default), and the CLI's diff parser matched only the unquoted form, so the file dropped out of the file list and its added and removed lines were counted for the file before it. The parser now reads a quoted header on both sides, turns the octal escapes back into bytes and decodes them as UTF-8, and leaves an unquoted header unchanged (#167).
+
 - **The Model provider page no longer crashes with TypeSafe Jev as System One.** TypeSafe's model list now names each model with `name` instead of `id`, and CodeOtter passed the whole object through as the model, so **Settings → System → Model provider** failed with `e.split is not a function` whenever Jev was the System One provider with a saved key. The list now reads `name` as well as `id` and plain strings, and skips any entry that has none of them (#164).
 
 ## 0.11.5 (2026-12-11)
